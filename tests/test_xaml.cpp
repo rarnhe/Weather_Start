@@ -1,6 +1,4 @@
-#include "../xaml_experiment/shared.h"
-#include "../xaml_experiment/async_log.h"
-#include "../xaml_experiment/layout_policy.h"
+#include "../main.h"
 #include <limits>
 #include <fstream>
 #include <iterator>

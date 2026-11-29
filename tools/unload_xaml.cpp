@@ -1,4 +1,4 @@
-#include "../xaml_experiment/cleanup_request.h"
+#include "../main.h"
 #include <restartmanager.h>
 #include <iostream>
 #include <string_view>

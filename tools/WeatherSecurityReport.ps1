@@ -1,7 +1,8 @@
 [CmdletBinding()]
 param(
     [ValidateRange(1,168)][int]$Hours = 2,
-    [string]$OutputPath = (Join-Path $PSScriptRoot 'WeatherSecurity.log'),
+    [string]$BinaryDirectory = (Join-Path (Split-Path -Parent $PSScriptRoot) 'delivery'),
+    [string]$OutputPath = (Join-Path $BinaryDirectory 'WeatherSecurity.log'),
     [datetime]$Since = [datetime]::MinValue,
     [switch]$SelfTest
 )
@@ -98,7 +99,7 @@ Add-Section 'Defender status' {
     Get-MpComputerStatus | Select-Object AMRunningMode,AMServiceEnabled,AntivirusEnabled,RealTimeProtectionEnabled,BehaviorMonitorEnabled,IoavProtectionEnabled,AntivirusSignatureVersion,AntivirusSignatureLastUpdated,AMProductVersion,AMEngineVersion | Format-List
 }
 Add-Section 'Binary integrity and Authenticode' {
-    Get-BinaryReport $PSScriptRoot | Format-List
+    Get-BinaryReport $BinaryDirectory | Format-List
 }
 Add-Section 'Recent product-related threat detections' {
     $detections = @(Get-MpThreatDetection | Where-Object { $_.InitialDetectionTime -ge $start })
@@ -132,7 +133,7 @@ Add-Section 'Recent product-related AppLocker events' {
     Get-ProjectMatches ($events | Select-Object TimeCreated,Id,Message) | Format-List
 }
 Add-Section 'Recent XAML initialization and error milestones (UTC in source)' {
-    $path = Join-Path $PSScriptRoot 'WeatherXaml.log'
+    $path = Join-Path $BinaryDirectory 'WeatherXaml.log'
     if (-not (Test-Path -LiteralPath $path -PathType Leaf)) { 'XAML log missing.' }
     else {
         Get-XamlRecords @(Get-Content -LiteralPath $path -Tail 20000) $start |

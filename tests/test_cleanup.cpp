@@ -1,4 +1,4 @@
-#include "../xaml_experiment/cleanup_runtime.h"
+#include "../main.h"
 #include <atomic>
 #include <iostream>
 

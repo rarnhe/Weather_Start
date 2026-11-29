@@ -5,4 +5,5 @@ build/
 *.pdb
 *.obj
 
-/tests/WeatherSecurity.log
+/delivery/*.log
+/delivery/XamlTree.txt
