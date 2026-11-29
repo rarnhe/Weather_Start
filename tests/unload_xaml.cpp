@@ -38,7 +38,7 @@ int wmain(int argc,wchar_t** argv)
     if (argc==1 || (argc==2 && std::wstring_view(argv[1])==L"--remove"))
         return cleanup::removeCurrentGreeting();
     if (argc!=2 || std::wstring_view(argv[1])!=L"--restart-explorer") {
-        std::wcerr << L"Usage: JinJuXamlUnload.exe [--remove | --restart-explorer]\n";
+        std::wcerr << L"Usage: WeatherXamlUnload.exe [--remove | --restart-explorer]\n";
         return 2;
     }
     auto tray=FindWindowW(L"Shell_TrayWnd",nullptr);
@@ -47,8 +47,8 @@ int wmain(int argc,wchar_t** argv)
     if(!tray || !GetWindowThreadProcessId(tray,&pid) || !IsExplorer(pid,target)){
         std::wcerr<<L"Cannot identify the current session's Explorer. No changes made.\n";return 3;
     }
-    if(MessageBoxW(nullptr,L"Restart Windows Explorer to remove JinJuXaml.dll and its XAML changes? Finish any file operations first. The taskbar and Explorer windows may close temporarily.",
-                   L"JinJu XAML cleanup",MB_OKCANCEL|MB_ICONWARNING|MB_DEFBUTTON2)!=IDOK)return 0;
+    if(MessageBoxW(nullptr,L"Restart Windows Explorer to remove WeatherXaml.dll and its XAML changes? Finish any file operations first. The taskbar and Explorer windows may close temporarily.",
+                   L"Weather_Start XAML cleanup",MB_OKCANCEL|MB_ICONWARNING|MB_DEFBUTTON2)!=IDOK)return 0;
     DWORD session=0; wchar_t key[CCH_RM_SESSION_KEY+1]{};
     DWORD result=RmStartSession(&session,0,key);
     if(result!=ERROR_SUCCESS){std::wcerr<<L"RmStartSession: "<<result<<L"\n";return 4;}
@@ -64,7 +64,7 @@ int wmain(int argc,wchar_t** argv)
     RmEndSession(session);
     if(result!=ERROR_SUCCESS){
         std::wcerr<<L"Restart Manager returned "<<result<<L". Use Task Manager > Windows Explorer > Restart.\n";
-        MessageBoxW(nullptr,L"Automatic graceful restart did not complete. Use Task Manager > Windows Explorer > Restart. No forced process termination was attempted.",L"JinJu XAML cleanup",MB_OK|MB_ICONWARNING);
+        MessageBoxW(nullptr,L"Automatic graceful restart did not complete. Use Task Manager > Windows Explorer > Restart. No forced process termination was attempted.",L"Weather_Start XAML cleanup",MB_OK|MB_ICONWARNING);
         return 5;
     }
     // A successful API return is not proof the original process has exited.
@@ -79,7 +79,7 @@ int wmain(int argc,wchar_t** argv)
         CloseHandle(old);
     }else if(GetLastError()==ERROR_INVALID_PARAMETER)exited=true;
     if(!exited){
-        MessageBoxW(nullptr,L"Original Explorer exit could not be verified. Restart Windows Explorer manually in Task Manager.",L"JinJu XAML cleanup",MB_OK|MB_ICONWARNING);
+        MessageBoxW(nullptr,L"Original Explorer exit could not be verified. Restart Windows Explorer manually in Task Manager.",L"Weather_Start XAML cleanup",MB_OK|MB_ICONWARNING);
         return 6;
     }
     for(int i=0;i<100;++i){
@@ -92,6 +92,6 @@ int wmain(int argc,wchar_t** argv)
         }
         Sleep(100);
     }
-    MessageBoxW(nullptr,L"Original Explorer exited, but the new taskbar was not verified. Start explorer.exe from Task Manager if necessary.",L"JinJu XAML cleanup",MB_OK|MB_ICONWARNING);
+    MessageBoxW(nullptr,L"Original Explorer exited, but the new taskbar was not verified. Start explorer.exe from Task Manager if necessary.",L"Weather_Start XAML cleanup",MB_OK|MB_ICONWARNING);
     return 7;
 }

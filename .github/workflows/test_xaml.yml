@@ -17,7 +17,7 @@ jobs:
           ref: ${{ github.event.pull_request.head.sha }}
       - name: Clean previous binaries
         run: |
-          foreach ($name in @('JinJuApp.exe','JinJuXaml.dll','JinJuXamlUnload.exe')) {
+          foreach ($name in @('Weather_Start.exe','WeatherXaml.dll','WeatherXamlUnload.exe')) {
             Remove-Item "tests/$name","tests/$name.sha256" -Force -ErrorAction SilentlyContinue
           }
       - name: Configure and compile all targets
@@ -34,11 +34,11 @@ jobs:
           exit $LASTEXITCODE
       - name: Security diagnostic self-test
         id: security
-        run: ./tests/JinJuSecurityReport.ps1 -SelfTest
+        run: ./tests/WeatherSecurityReport.ps1 -SelfTest
       - name: Verify delivery
         id: copy
         run: |
-          foreach ($name in @('JinJuApp.exe','JinJuXaml.dll','JinJuXamlUnload.exe')) {
+          foreach ($name in @('Weather_Start.exe','WeatherXaml.dll','WeatherXamlUnload.exe')) {
             $actual = (Get-FileHash "tests/$name").Hash
             $expected = ((Get-Content "tests/$name.sha256") -split '\s+')[0]
             if ($actual -ne $expected) { throw "Delivery hash mismatch: $name" }
@@ -46,7 +46,7 @@ jobs:
       - name: Report
         if: always()
         run: |
-          @('# Native XAML test report','', 'Build: ${{ steps.build.outcome }}','CTest: ${{ steps.test.outcome }}','Security diagnostic self-test: ${{ steps.security.outcome }}','Copy: ${{ steps.copy.outcome }}','Source: ${{ github.event.pull_request.head.sha }}','Run: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}','Live Explorer visual test: not performed') | Set-Content test_report.md
+          @('# P1 — Weather_Start XAML test report','', 'Build: ${{ steps.build.outcome }}','CTest: ${{ steps.test.outcome }}','Security diagnostic self-test: ${{ steps.security.outcome }}','Copy: ${{ steps.copy.outcome }}','Source: ${{ github.event.pull_request.head.sha }}','Run: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}','Live Explorer visual test: not performed') | Set-Content test_report.md
           Get-Content test_report.md >> $env:GITHUB_STEP_SUMMARY
       - uses: actions/upload-artifact@v5
         if: always()
@@ -58,11 +58,11 @@ jobs:
         with:
           name: native-xaml-release
           path: |
-            tests/JinJuApp.exe
-            tests/JinJuXaml.dll
-            tests/JinJuXamlUnload.exe
+            tests/Weather_Start.exe
+            tests/WeatherXaml.dll
+            tests/WeatherXamlUnload.exe
             tests/*.sha256
-            tests/JinJuSecurityReport.ps1
+            tests/WeatherSecurityReport.ps1
             test_report.md
       - name: Publish report and binaries
         if: always() && github.event.pull_request.head.repo.full_name == github.repository
@@ -77,15 +77,15 @@ jobs:
           if ((git rev-parse HEAD) -ne $env:SOURCE) { throw 'Unexpected checkout' }
           git add test_report.md
           if ($env:TEST -eq 'success' -and $env:COPY -eq 'success') {
-            git add -f tests/JinJuApp.exe tests/JinJuXaml.dll tests/JinJuApp.exe.sha256 tests/JinJuXaml.dll.sha256 tests/JinJuXamlUnload.exe tests/JinJuXamlUnload.exe.sha256
+            git add -f tests/Weather_Start.exe tests/WeatherXaml.dll tests/Weather_Start.exe.sha256 tests/WeatherXaml.dll.sha256 tests/WeatherXamlUnload.exe tests/WeatherXamlUnload.exe.sha256
           } else {
-            git rm -f --ignore-unmatch tests/JinJuApp.exe tests/JinJuXaml.dll tests/JinJuApp.exe.sha256 tests/JinJuXaml.dll.sha256 tests/JinJuXamlUnload.exe tests/JinJuXamlUnload.exe.sha256
+            git rm -f --ignore-unmatch tests/Weather_Start.exe tests/WeatherXaml.dll tests/Weather_Start.exe.sha256 tests/WeatherXaml.dll.sha256 tests/WeatherXamlUnload.exe tests/WeatherXamlUnload.exe.sha256
           }
           git config user.name 'github-actions[bot]'
           git config user.email '41898282+github-actions[bot]@users.noreply.github.com'
           git diff --cached --quiet
           if ($LASTEXITCODE -eq 0) { exit 0 }
-          git commit -m 'test: publish XAML experiment [skip ci]'
+          git commit -m 'test: publish Weather_Start XAML validation [skip ci]'
           if ($LASTEXITCODE) { exit $LASTEXITCODE }
           git push origin "HEAD:refs/heads/$env:BRANCH"
           exit $LASTEXITCODE

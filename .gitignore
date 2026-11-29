@@ -5,4 +5,4 @@ build/
 *.pdb
 *.obj
 
-/tests/JinJuSecurity.log
+/tests/WeatherSecurity.log

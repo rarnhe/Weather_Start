@@ -35,7 +35,7 @@ inline bool appendText(std::filesystem::path const& dir, wchar_t const* name,
     auto path=dir/name;
     HANDLE file=CreateFileW(path.c_str(),FILE_APPEND_DATA,FILE_SHARE_READ|FILE_SHARE_WRITE|FILE_SHARE_DELETE,
                            nullptr,OPEN_ALWAYS,FILE_ATTRIBUTE_NORMAL,nullptr);
-    if(file==INVALID_HANDLE_VALUE){OutputDebugStringW(L"JinJu: diagnostic file open failed\n");return false;}
+    if(file==INVALID_HANDLE_VALUE){OutputDebugStringW(L"Weather_Start: diagnostic file open failed\n");return false;}
     DWORD written=0;
     bool ok=WriteFile(file,utf8.data(),static_cast<DWORD>(utf8.size()),&written,nullptr) && written==utf8.size();
     CloseHandle(file);

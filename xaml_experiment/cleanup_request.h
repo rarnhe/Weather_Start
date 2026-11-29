@@ -4,7 +4,7 @@
 #include <vector>
 
 namespace cleanup {
-inline constexpr wchar_t windowClass[]=L"JinJu.Weather.Cleanup.v1";
+inline constexpr wchar_t windowClass[]=L"WeatherStart.Weather.Cleanup.v1";
 inline constexpr UINT removeMessage=WM_APP+49;
 enum class Result { absent, removed, failed };
 
@@ -36,7 +36,7 @@ inline int removeCurrentGreeting() {
         return 2;
     }
     switch (request(pid)) {
-    case Result::absent: std::wcout<<L"No active JinJu cleanup endpoint in this taskbar session.\n"; return 0;
+    case Result::absent: std::wcout<<L"No active Weather_Start cleanup endpoint in this taskbar session.\n"; return 0;
     case Result::removed: std::wcout<<L"Greeting removed and XAML observers disconnected.\n"; return 0;
     default: std::wcerr<<L"Cleanup did not complete. Run --remove again to retry.\n"; return 1;
     }

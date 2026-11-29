@@ -1,12 +1,12 @@
 [CmdletBinding()]
 param(
     [ValidateRange(1,168)][int]$Hours = 2,
-    [string]$OutputPath = (Join-Path $PSScriptRoot 'JinJuSecurity.log'),
+    [string]$OutputPath = (Join-Path $PSScriptRoot 'WeatherSecurity.log'),
     [datetime]$Since = [datetime]::MinValue,
     [switch]$SelfTest
 )
 $ErrorActionPreference = 'Stop'
-$names = @('JinJuApp.exe','JinJuXaml.dll','JinJuXamlUnload.exe')
+$names = @('Weather_Start.exe','WeatherXaml.dll','WeatherXamlUnload.exe')
 $lines = [System.Collections.Generic.List[string]]::new()
 function Add-Line([string]$Text) { $lines.Add($Text) }
 function Add-Section([string]$Title, [scriptblock]$Read) {
@@ -43,7 +43,7 @@ function Get-BinaryReport([string]$Directory) {
 }
 function Get-ProjectMatches($Records) {
     # Only show events mentioning this product. Do not dump unrelated threats.
-    $pattern = '(?i)JinJuApp\.exe|JinJuXaml\.dll|JinJuXamlUnload\.exe'
+    $pattern = '(?i)Weather_Start\.exe|WeatherXaml\.dll|WeatherXamlUnload\.exe'
     foreach ($record in $Records) {
         $fields = @($record.Message, $record.ProcessName) + @($record.Resources)
         if ($fields -match $pattern) { $record }
@@ -68,9 +68,9 @@ function Get-XamlRecords([string[]]$Records,[datetime]$Start) {
     }
 }
 if ($SelfTest) {
-    $sample = @([pscustomobject]@{Message='Detected JinJuXaml.dll'},[pscustomobject]@{Message='Other application'})
+    $sample = @([pscustomobject]@{Message='Detected WeatherXaml.dll'},[pscustomobject]@{Message='Other application'})
     if (@(Get-ProjectMatches $sample).Count -ne 1) { throw 'Project filter test failed' }
-    $resource = [pscustomobject]@{Resources=@('file:_C:\other.exe','file:_C:\test\JinJuXaml.dll');ProcessName='explorer.exe'}
+    $resource = [pscustomobject]@{Resources=@('file:_C:\other.exe','file:_C:\test\WeatherXaml.dll');ProcessName='explorer.exe'}
     if (@(Get-ProjectMatches @($resource)).Count -ne 1) { throw 'Resource match failed' }
     $sampleLog = @('2026-11-25T18:1:11.449Z pid=18832 Launcher: Explorer PID=7640','2026-11-25T17:15:41.348Z old')
     $cutoff = [datetime]::new(2026,11,25,18,0,0,[DateTimeKind]::Utc)
@@ -87,7 +87,7 @@ if ($SelfTest) {
 }
 $start = if ($Since -eq [datetime]::MinValue) { (Get-Date).AddHours(-$Hours) } else { $Since }
 if ($start -gt (Get-Date)) { throw 'Since must not be in the future.' }
-Add-Line 'JinJu security diagnostic report (read-only)'
+Add-Line 'Weather_Start security diagnostic report (read-only)'
 Add-Line ("Generated UTC: " + [DateTime]::UtcNow.ToString('o'))
 Add-Line ("Event window start UTC: " + $start.ToUniversalTime().ToString('o'))
 Add-Line 'No protection settings, exclusions or threat actions are changed.'
@@ -132,7 +132,7 @@ Add-Section 'Recent product-related AppLocker events' {
     Get-ProjectMatches ($events | Select-Object TimeCreated,Id,Message) | Format-List
 }
 Add-Section 'Recent XAML initialization and error milestones (UTC in source)' {
-    $path = Join-Path $PSScriptRoot 'JinJuXaml.log'
+    $path = Join-Path $PSScriptRoot 'WeatherXaml.log'
     if (-not (Test-Path -LiteralPath $path -PathType Leaf)) { 'XAML log missing.' }
     else {
         Get-XamlRecords @(Get-Content -LiteralPath $path -Tail 20000) $start |

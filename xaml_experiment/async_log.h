@@ -102,7 +102,7 @@ private:
                     GetSystemTime(&now);
                     formatLine(events, now, GetCurrentThreadId(), L"Log queue dropped=" + std::to_wstring(dropped));
                 }
-                if (events.tellp() > 0) appendText(dir, L"JinJuXaml.log", events.str());
+                if (events.tellp() > 0) appendText(dir, L"WeatherXaml.log", events.str());
                 if (tree.tellp() > 0) appendText(dir, L"XamlTree.txt", tree.str());
             }
         } catch (...) {
