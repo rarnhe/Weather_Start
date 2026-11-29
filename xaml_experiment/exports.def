@@ -1,4 +1,0 @@
-LIBRARY JinJuXaml
-EXPORTS
-    DllGetClassObject PRIVATE
-    DllCanUnloadNow PRIVATE

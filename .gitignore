@@ -5,4 +5,5 @@ build/
 *.pdb
 *.obj
 
-/tests/JinJuSecurity.log
+/delivery/*.log
+/delivery/XamlTree.txt

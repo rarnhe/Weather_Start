@@ -1,14 +1,39 @@
-# JinJuApp (Win32 C++)
-Windows 10/11 x64 原生后台金句覆盖层。无托盘、无注册表自启动、无外部库；任务管理器结束 JinJuApp.exe。不是 Explorer 插件。
-- 与 EXE 同目录同名 UTF-8 TXT：缺失时创建默认语料；空文件或读取失败直接退出；每行一句，# 是普通文字；重启加载。不支持 JSON。
-- 主显示器底部任务栏：HWND + UI Automation 探测控件矩形，使用最左可用连续区间，无 500px 上限；检测不足或空间不足隐藏。依赖 Explorer 的实际 UIA 树，不能保证覆盖所有 Windows 版本；自动隐藏任务栏不支持。
-- 镂空是视觉模拟：通过系统 IDesktopWallpaper 与 GDI+ 读取并定位壁纸，字形显示壁纸对应颜色，字形以外 alpha=0；不能真正穿透 Explorer。壁纸无法读取时隐藏。动态/视频壁纸及幻灯片实时同步不保证。
-- 保留 2s 句首、45 逻辑 px/s、0.6s 句尾、250ms 淡出/淡入、400ms 换句交叉淡化、3min 换句。500ms 检测全屏及任务栏；系统通知状态仅使用公开 API 支持的 quiet time/presentation。
-- Visual Studio 打开 CMake 项目，选择 x64-release；或在开发者命令行执行：
-```powershell
-cmake -S . -B out/test -A x64 -DBUILD_TESTING=ON
-cmake --build out/test --config Release
-ctest --test-dir out/test -C Release --output-on-failure --output-junit test-results.xml
-./tests/write_report.ps1
-```
-CI 每次 PR 执行，始终生成 Markdown 报告及 artifact；main push 写回报告，排除报告循环触发。实际桌面效果需人工验证。
+# Weather_Start — Windows 11 原生 XAML 天气文字实验
+
+本项目仅保留原生 XAML 架构，不包含传统 Win32 跑马灯。核心源码为根目录 `main.cpp` 和 `main.h`：启动器与 DLL 由 CMake 独立构建目标选择各自入口。`tools/` 保存清理和只读诊断工具，`tests/` 保存测试源码，`delivery/` 保存可供本地视觉验证的构建产物与 SHA256 校验清单。
+
+P0 and P1 validation: [P0](https://github.com/rarnhe/Weather_Start/actions/runs/46262924141), [P1](https://github.com/rarnhe/Weather_Start/actions/runs/46263821511). Current validation: [test_report.md](test_report.md).
+
+Open repository root in Visual Studio, choose x64-release and Build All.
+CLI (x64 Native Tools): cmake --preset x64-release; cmake --build --preset x64-release; ctest --preset x64-release.
+The default build copies Weather_Start.exe (XAML launcher), WeatherXaml.dll, WeatherXamlUnload.exe into delivery with SHA256 manifests. Close programs and restart Explorer before rebuilding if Windows locks the DLL.
+Keep Weather_Start.exe and WeatherXaml.dll together. Run Weather_Start.exe in a Windows 11 session with Widgets enabled. This experiment displays the native greeting 你好。 beside the weather card.
+
+## Weather layout
+
+The UI thread samples the named root panel, content grid and measured Adaptive Cards at 250 ms intervals. Four matching samples allow one TextBlock to be appended beside the content grid. The greeting uses a 12-DIP font and a gap of 2–6 DIPs according to the available space. Only the greeting receives a render transform. It stays transparent while measuring or when the button has insufficient room to its right. Existing weather children, columns and hit testing retain their original values.
+
+Template replacement and button reloads restart the same stability check. A live layout update moves the existing greeting as space changes. WeatherXaml.log records state changes and placement. XamlTree.txt contains a bounded weather snapshot at a stable insertion attempt. File output runs in batches.
+
+## Remove the greeting
+
+From the repository root, run `.\delivery\Weather_Start.exe --remove` or double-click `delivery/WeatherXamlUnload.exe`. The command asks the active Weather_Start receiver in the current taskbar session to stop observing, cancel UI work and remove its own TextBlock. It returns success after the active dispatchers acknowledge cleanup. An absent receiver is reported separately. A timeout or incomplete cleanup returns a failure code and can be retried. Launch Weather_Start.exe again to enable the greeting.
+
+The loaded experiment DLL remains pinned until Explorer exits. To replace a locked DLL or clear a version predating the cleanup command, `.\delivery\WeatherXamlUnload.exe --restart-explorer` offers the original confirmed Explorer restart.
+
+## Visual checks on Windows 11
+
+1. Open Widgets from the weather button, hover over it, and watch it update with the greeting displayed.
+2. Resize the available taskbar area. The greeting should only appear when the full text fits to the right of the weather.
+3. Disable and re-enable Widgets. After the card settles, check for a single greeting.
+4. Run `--remove` twice. Check the weather remains usable, then launch again and verify a single greeting returns.
+
+CI exercises the native XAML objects in its own process and checks the release file hashes. The live shell appearance, custom panel arrangement and weather flyout need an interactive Windows 11 session.
+
+## Read-only security diagnostics
+The earlier visual baseline was f34f302b4a3f30731fd9db7b4d738ff135bc8f87. Keep Defender real-time protection enabled. From PowerShell run `./tools/WeatherSecurityReport.ps1 -Hours 2` after an attempted normal launch. If access to Defender queries is denied, run the report in an administrator PowerShell; the script never elevates itself. It writes delivery/WeatherSecurity.log (overwritten each run), including Defender status, binary hashes/signatures, product-related detections/events, and recent XAML milestones. Review paths and event messages before sharing. No protection changes, exclusions, remediation, execution of binaries, or network uploads. CI self-test uses synthetic data and does not query Defender. An empty result is not proof of no detection. Submit suspected false positives to Microsoft for review.
+
+
+## Naming and cleanup semantics
+
+The launcher and cleanup tool remove the greeting and stop observations; they do not unload the pinned DLL. An Explorer restart is required to unload it. Before switching from a prior JinJu-named experimental build, remove its greeting with that build and restart Explorer. Keep real-time protection enabled.

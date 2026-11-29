@@ -1,4 +1,4 @@
-#include "../xaml_experiment/greeting.h"
+#include "../main.h"
 #include <winrt/Windows.UI.Xaml.Hosting.h>
 #include <windows.ui.xaml.hosting.desktopwindowxamlsource.h>
 #include <iostream>
@@ -66,7 +66,7 @@ int testRemoval() {
 
 int testHostedRemoval() {
     using namespace greeting;
-    auto window=CreateWindowExW(0,L"STATIC",L"JinJu XAML layout test",WS_POPUP,0,0,320,80,
+    auto window=CreateWindowExW(0,L"STATIC",L"Weather_Start XAML layout test",WS_POPUP,0,0,320,80,
                                 nullptr,nullptr,GetModuleHandleW(nullptr),nullptr);
     winrt::check_bool(window!=nullptr);
     Hosting::DesktopWindowXamlSource island;

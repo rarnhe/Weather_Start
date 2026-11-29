@@ -2,7 +2,7 @@ name: Native XAML experiment
 on:
   pull_request:
     branches: [main]
-    paths-ignore: ['test_report.md', 'tests/*.exe', 'tests/*.dll', 'tests/*.sha256']
+    paths-ignore: ['test_report.md', 'delivery/*.exe', 'delivery/*.dll', 'delivery/*.sha256']
 permissions:
   contents: write
 jobs:
@@ -13,10 +13,12 @@ jobs:
         shell: pwsh
     steps:
       - uses: actions/checkout@v5
+        with:
+          ref: ${{ github.event.pull_request.head.sha }}
       - name: Clean previous binaries
         run: |
-          foreach ($name in @('JinJuApp.exe','JinJuXaml.dll','JinJuXamlUnload.exe','JinJuMarquee.exe')) {
-            Remove-Item "tests/$name","tests/$name.sha256" -Force -ErrorAction SilentlyContinue
+          foreach ($name in @('Weather_Start.exe','WeatherXaml.dll','WeatherXamlUnload.exe')) {
+            Remove-Item "delivery/$name","delivery/$name.sha256" -Force -ErrorAction SilentlyContinue
           }
       - name: Configure and compile all targets
         id: build
@@ -32,31 +34,35 @@ jobs:
           exit $LASTEXITCODE
       - name: Security diagnostic self-test
         id: security
-        run: ./tests/JinJuSecurityReport.ps1 -SelfTest
+        run: ./tools/WeatherSecurityReport.ps1 -SelfTest
       - name: Verify delivery
         id: copy
         run: |
-          foreach ($name in @('JinJuApp.exe','JinJuXaml.dll','JinJuXamlUnload.exe','JinJuMarquee.exe')) {
-            $actual = (Get-FileHash "tests/$name").Hash
-            $expected = ((Get-Content "tests/$name.sha256") -split '\s+')[0]
+          foreach ($name in @('Weather_Start.exe','WeatherXaml.dll','WeatherXamlUnload.exe')) {
+            $actual = (Get-FileHash "delivery/$name").Hash
+            $expected = ((Get-Content "delivery/$name.sha256") -split '\s+')[0]
             if ($actual -ne $expected) { throw "Delivery hash mismatch: $name" }
           }
       - name: Report
         if: always()
         run: |
-          @('# Native XAML test report','', 'Build: ${{ steps.build.outcome }}','CTest: ${{ steps.test.outcome }}','Security diagnostic self-test: ${{ steps.security.outcome }}','Copy: ${{ steps.copy.outcome }}','Source: ${{ github.event.pull_request.head.sha }}','Run: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}','Live Explorer visual test: not performed') | Set-Content test_report.md
+          @('# P2 — Weather_Start XAML test report','', 'Build: ${{ steps.build.outcome }}','CTest: ${{ steps.test.outcome }}','Security diagnostic self-test: ${{ steps.security.outcome }}','Copy: ${{ steps.copy.outcome }}','Source: ${{ github.event.pull_request.head.sha }}','Run: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}','Live Explorer visual test: not performed') | Set-Content test_report.md
           Get-Content test_report.md >> $env:GITHUB_STEP_SUMMARY
+      - uses: actions/upload-artifact@v5
+        if: always()
+        with:
+          name: native-xaml-report
+          path: test_report.md
       - uses: actions/upload-artifact@v5
         if: success()
         with:
           name: native-xaml-release
           path: |
-            tests/JinJuApp.exe
-            tests/JinJuXaml.dll
-            tests/JinJuXamlUnload.exe
-            tests/JinJuMarquee.exe
-            tests/*.sha256
-            tests/JinJuSecurityReport.ps1
+            delivery/Weather_Start.exe
+            delivery/WeatherXaml.dll
+            delivery/WeatherXamlUnload.exe
+            delivery/*.sha256
+            tools/WeatherSecurityReport.ps1
             test_report.md
       - name: Publish report and binaries
         if: always() && github.event.pull_request.head.repo.full_name == github.repository
@@ -68,16 +74,18 @@ jobs:
         run: |
           git fetch origin "refs/heads/$env:BRANCH"
           if ($LASTEXITCODE -or (git rev-parse FETCH_HEAD) -ne $env:SOURCE) { throw 'Stale source' }
-          git reset --soft $env:SOURCE
+          if ((git rev-parse HEAD) -ne $env:SOURCE) { throw 'Unexpected checkout' }
           git add test_report.md
           if ($env:TEST -eq 'success' -and $env:COPY -eq 'success') {
-            git add -f tests/JinJuApp.exe tests/JinJuXaml.dll tests/JinJuApp.exe.sha256 tests/JinJuXaml.dll.sha256 tests/JinJuXamlUnload.exe tests/JinJuXamlUnload.exe.sha256 tests/JinJuMarquee.exe tests/JinJuMarquee.exe.sha256
+            git add -f delivery/Weather_Start.exe delivery/WeatherXaml.dll delivery/Weather_Start.exe.sha256 delivery/WeatherXaml.dll.sha256 delivery/WeatherXamlUnload.exe delivery/WeatherXamlUnload.exe.sha256
           } else {
-            git rm -f --ignore-unmatch tests/JinJuApp.exe tests/JinJuXaml.dll tests/JinJuApp.exe.sha256 tests/JinJuXaml.dll.sha256 tests/JinJuXamlUnload.exe tests/JinJuXamlUnload.exe.sha256 tests/JinJuMarquee.exe tests/JinJuMarquee.exe.sha256
+            git rm -f --ignore-unmatch delivery/Weather_Start.exe delivery/WeatherXaml.dll delivery/Weather_Start.exe.sha256 delivery/WeatherXaml.dll.sha256 delivery/WeatherXamlUnload.exe delivery/WeatherXamlUnload.exe.sha256
           }
           git config user.name 'github-actions[bot]'
           git config user.email '41898282+github-actions[bot]@users.noreply.github.com'
-          git commit -m 'test: publish XAML experiment [skip ci]'
+          git diff --cached --quiet
+          if ($LASTEXITCODE -eq 0) { exit 0 }
+          git commit -m 'test: publish P2 Weather_Start XAML validation [skip ci]'
           if ($LASTEXITCODE) { exit $LASTEXITCODE }
           git push origin "HEAD:refs/heads/$env:BRANCH"
           exit $LASTEXITCODE

@@ -1,6 +1,4 @@
-#include "../xaml_experiment/shared.h"
-#include "../xaml_experiment/async_log.h"
-#include "../xaml_experiment/layout_policy.h"
+#include "../main.h"
 #include <limits>
 #include <fstream>
 #include <iterator>
@@ -28,7 +26,7 @@ int wmain(int argc,wchar_t** argv){
        !layout::inside(60,0,30,20,100,40)||layout::inside(90,0,30,20,100,40)||
        !layout::weatherGrid(L"AugmentedEntryPointContentGrid")||layout::weatherGrid(L"OverflowRootGrid"))return 11;
     auto dir=std::filesystem::path(argv[1]).parent_path();
-    const auto logPath=dir/L"JinJuXaml.log";
+    const auto logPath=dir/L"WeatherXaml.log";
     const auto start=std::filesystem::exists(logPath) ? std::filesystem::file_size(logPath) : 0;
     auto dll=LoadLibraryW(argv[1]);if(!dll)return 2;
     using Get=HRESULT(WINAPI*)(REFCLSID,REFIID,void**);
