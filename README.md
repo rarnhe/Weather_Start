@@ -17,7 +17,7 @@ Template replacement and button reloads restart the same stability check. A live
 
 ## Remove the greeting
 
-From the repository root, run `.\delivery\Weather_Start.exe --remove` or double-click `delivery/WeatherXamlUnload.exe`. The command asks the active Weather_Start receiver in the current taskbar session to stop observing, cancel UI work and remove its own TextBlock. It returns success after the active dispatchers acknowledge cleanup. An absent receiver is reported separately. A timeout or incomplete cleanup returns a failure code and can be retried. Launch Weather_Start.exe again to enable the greeting.
+From the repository root, run `.\delivery\WeatherXamlUnload.exe` without arguments or double-click `delivery/WeatherXamlUnload.exe`. The launcher accepts no operational arguments; cleanup is exclusively handled by the separate tool. The command asks the active Weather_Start receiver in the current taskbar session to stop observing, cancel UI work and remove its own TextBlock. It returns success after the active dispatchers acknowledge cleanup. An absent receiver is reported separately. A timeout or incomplete cleanup returns a failure code and can be retried. Launch Weather_Start.exe again to enable the greeting.
 
 The loaded experiment DLL remains pinned until Explorer exits. To replace a locked DLL or clear a version predating the cleanup command, `.\delivery\WeatherXamlUnload.exe --restart-explorer` offers the original confirmed Explorer restart.
 
@@ -26,7 +26,7 @@ The loaded experiment DLL remains pinned until Explorer exits. To replace a lock
 1. Open Widgets from the weather button, hover over it, and watch it update with the greeting displayed.
 2. Resize the available taskbar area. The greeting should only appear when the full text fits to the right of the weather.
 3. Disable and re-enable Widgets. After the card settles, check for a single greeting.
-4. Run `--remove` twice. Check the weather remains usable, then launch again and verify a single greeting returns.
+4. Run `WeatherXamlUnload.exe` without arguments twice. Check the weather remains usable, then launch again and verify a single greeting returns.
 
 CI exercises the native XAML objects in its own process and checks the release file hashes. The live shell appearance, custom panel arrangement and weather flyout need an interactive Windows 11 session.
 
@@ -36,4 +36,4 @@ The earlier visual baseline was f34f302b4a3f30731fd9db7b4d738ff135bc8f87. Keep D
 
 ## Naming and cleanup semantics
 
-The launcher and cleanup tool remove the greeting and stop observations; they do not unload the pinned DLL. An Explorer restart is required to unload it. Before switching from a prior JinJu-named experimental build, remove its greeting with that build and restart Explorer. Keep real-time protection enabled.
+Only the cleanup tool removes the greeting and stops observations; it does not unload the pinned DLL. An Explorer restart is required to unload it. Before switching from a prior JinJu-named experimental build, remove its greeting with that build and restart Explorer. Keep real-time protection enabled.

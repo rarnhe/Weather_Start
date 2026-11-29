@@ -9,12 +9,15 @@
 #include <winrt/base.h>
 #include <xamlom.h>
 int wmain(int argc,wchar_t** argv){
-    if(argc==2 && std::wstring_view(argv[1])==L"--remove") return cleanup::removeCurrentGreeting();
     if(argc==2 && std::wstring_view(argv[1])==L"--self-test"){
         auto h=LoadLibraryExW(L"Windows.UI.Xaml.dll",nullptr,LOAD_LIBRARY_SEARCH_SYSTEM32);
         if(!h)return 1;
         auto ok=GetProcAddress(h,"InitializeXamlDiagnosticsEx")!=nullptr;
         FreeLibrary(h);return ok?0:1;
+    }
+    if (argc != 1) {
+        std::wcerr << L"Usage: Weather_Start.exe\nUse WeatherXamlUnload.exe to remove the greeting.\n";
+        return 2;
     }
     try{
         winrt::init_apartment();
