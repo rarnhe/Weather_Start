@@ -6,7 +6,7 @@ param(
     [switch]$SelfTest
 )
 $ErrorActionPreference = 'Stop'
-$names = @('JinJuApp.exe','JinJuXaml.dll','JinJuXamlUnload.exe','JinJuMarquee.exe')
+$names = @('JinJuApp.exe','JinJuXaml.dll','JinJuXamlUnload.exe')
 $lines = [System.Collections.Generic.List[string]]::new()
 function Add-Line([string]$Text) { $lines.Add($Text) }
 function Add-Section([string]$Title, [scriptblock]$Read) {
@@ -43,7 +43,7 @@ function Get-BinaryReport([string]$Directory) {
 }
 function Get-ProjectMatches($Records) {
     # Only show events mentioning this product. Do not dump unrelated threats.
-    $pattern = '(?i)JinJuApp\.exe|JinJuXaml\.dll|JinJuXamlUnload\.exe|JinJuMarquee\.exe'
+    $pattern = '(?i)JinJuApp\.exe|JinJuXaml\.dll|JinJuXamlUnload\.exe'
     foreach ($record in $Records) {
         $fields = @($record.Message, $record.ProcessName) + @($record.Resources)
         if ($fields -match $pattern) { $record }
@@ -78,7 +78,7 @@ if ($SelfTest) {
     $temp = Join-Path ([IO.Path]::GetTempPath()) ([guid]::NewGuid().ToString())
     try {
         New-Item -ItemType Directory -Path $temp | Out-Null
-        if (@(Get-BinaryReport $temp | Where-Object State -eq 'Missing').Count -ne 4) { throw 'Missing binary test failed' }
+        if (@(Get-BinaryReport $temp | Where-Object State -eq 'Missing').Count -ne $names.Count) { throw 'Missing binary test failed' }
         Add-Section 'Synthetic failure' { throw 'test error' }
         if (($lines -join ' ') -notmatch 'Unavailable: test error') { throw 'Error handling test failed' }
     } finally { Remove-Item -LiteralPath $temp -Recurse -Force }

@@ -1,9 +1,6 @@
-# Native XAML test report
+# P0 — XAML-only baseline
 
-Build: success
-CTest: success
-Security diagnostic self-test: success
-Copy: success
-Source: 1b38a5b9626286303448c00997a63966f9aec1d2
-Run: https://github.com/rarnhe/JinJuApp/actions/runs/45680175230
-Live Explorer visual test: not performed
+Status: pending new Weather_Start GitHub Actions verification.
+
+No inherited JinJuApp test results are treated as evidence for this revision.
+Live Explorer visual test: not performed.
