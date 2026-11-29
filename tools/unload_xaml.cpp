@@ -35,10 +35,10 @@ int wmain(int argc,wchar_t** argv)
         if(result!=ERROR_SUCCESS)return 1;
         return RmEndSession(session)==ERROR_SUCCESS?0:2;
     }
-    if (argc==1 || (argc==2 && std::wstring_view(argv[1])==L"--remove"))
+    if (argc==1)
         return cleanup::removeCurrentGreeting();
     if (argc!=2 || std::wstring_view(argv[1])!=L"--restart-explorer") {
-        std::wcerr << L"Usage: WeatherXamlUnload.exe [--remove | --restart-explorer]\n";
+        std::wcerr << L"Usage: WeatherXamlUnload.exe [--restart-explorer]\n";
         return 2;
     }
     auto tray=FindWindowW(L"Shell_TrayWnd",nullptr);
