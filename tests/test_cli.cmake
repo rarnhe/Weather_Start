@@ -1,0 +1,13 @@
+# Exercise only rejected arguments; never attach to or restart the live shell.
+foreach(binary IN ITEMS "${LAUNCHER}" "${UNLOADER}")
+  foreach(arg IN ITEMS "--remove" "--unknown-option")
+    execute_process(COMMAND "${binary}" "${arg}" RESULT_VARIABLE result OUTPUT_VARIABLE out ERROR_VARIABLE err TIMEOUT 5)
+    if(NOT "${result}" STREQUAL "2" OR NOT err MATCHES "Usage:")
+      message(FATAL_ERROR "Expected rejection of ${arg} by ${binary}; exit=${result}; stdout=${out}; stderr=${err}")
+    endif()
+  endforeach()
+  execute_process(COMMAND "${binary}" "--self-test" "extra" RESULT_VARIABLE result OUTPUT_VARIABLE out ERROR_VARIABLE err TIMEOUT 5)
+  if(NOT "${result}" STREQUAL "2" OR NOT err MATCHES "Usage:")
+    message(FATAL_ERROR "Expected rejection of excess arguments by ${binary}; exit=${result}; stderr=${err}")
+  endif()
+endforeach()
