@@ -1,9 +1,12 @@
-# Weather_Start — separate launcher and cleanup test report
+# Weather_Start — modular and generated test report
 
-Build: success
-CTest: success
-Security diagnostic self-test: success
-Copy: success
-Source: b177aa24a8e18eb6dd2cae903b916f76a12eeaa1
-Run: https://github.com/rarnhe/Weather_Start/actions/runs/46268534744
+Generated sources: success
+Root build: success
+Root CTest: failure
+Modular build: skipped
+Modular CTest: skipped
+Security diagnostic self-test: skipped
+Copy: skipped
+Source: d29cac02100cb8519d429216afa6b5c04a32b44c
+Run: https://github.com/rarnhe/Weather_Start/actions/runs/49059788571
 Live Explorer visual test: not performed
