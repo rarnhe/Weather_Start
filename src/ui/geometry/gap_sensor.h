@@ -136,7 +136,10 @@ public:
             unsigned budget=4096;
             host=commonFrom(rootHint,weather,edge,budget).host;
         }
-        if (!host || !visible(host)) { reason=L"no common visible Grid"; return {}; }
+        if (!host || !visible(host)) {
+            start={}; retry={}; // A recycled StartButton must be rediscovered.
+            reason=L"no common visible Grid"; return {};
+        }
         auto region=layout::clearGap(bounds(weather,host),bounds(edge,host),bounds(button,host),
                                      {0,0,host.ActualWidth(),host.ActualHeight()});
         // Respect ancestor clips; never extend into a different XAML island.

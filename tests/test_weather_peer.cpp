@@ -122,6 +122,17 @@ int exercise(std::string_view scenario) {
         f.layoutAt(320);
         region=sensor.sample(f.weather,f.button,f.root);
         if (!region || !screen.draw(*region,f.weather,value,0)) return 24;
+        uint32_t index{};
+        if (!f.root.Children().IndexOf(f.start,index)) return 28;
+        f.root.Children().RemoveAt(index);
+        Grid replacement;
+        replacement.Name(L"StartButton"); replacement.Width(64); replacement.Height(40);
+        replacement.HorizontalAlignment(HorizontalAlignment::Right);
+        f.root.Children().Append(replacement);
+        f.layoutAt(320);
+        auto updated=sensor.sample(f.weather,f.button,f.root);
+        if (!updated) updated=sensor.sample(f.weather,f.button,f.root);
+        if (!updated || std::abs(updated->area.width-120)>1) return 29;
     }
     screen.remove(); screen.remove();
     f.layoutAt(320);
