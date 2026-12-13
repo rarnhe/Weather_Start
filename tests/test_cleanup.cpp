@@ -35,7 +35,21 @@ int testText() {
     std::atomic_uint calls{};
     auto runtime=cleanup::Runtime::subscribe(1,[&] { return countClose(calls,false); });
     if (runtime->displayText()!=Greeting) return 11;
-    if (sendToProcess(pid,L"温度 25°C")!=SendResult::accepted || runtime->displayText()!=L"温度 25°C") return 12;
+    // Real cross-process WM_COPYDATA: the child sends to the parent's receiver.
+    wchar_t exe[32768]{};
+    const DWORD len=GetModuleFileNameW(nullptr,exe,32768);
+    if (!len || len>=32768) return 18;
+    std::wstring command=L"\""+std::wstring(exe,len)+L"\" text-child "+std::to_wstring(pid);
+    STARTUPINFOW startup{};
+    startup.cb=sizeof(startup);
+    PROCESS_INFORMATION child{};
+    if (!CreateProcessW(exe,command.data(),nullptr,nullptr,FALSE,0,nullptr,nullptr,&startup,&child)) return 19;
+    CloseHandle(child.hThread);
+    const auto wait=WaitForSingleObject(child.hProcess,5000);
+    DWORD result=1;
+    if (wait==WAIT_OBJECT_0) GetExitCodeProcess(child.hProcess,&result);
+    CloseHandle(child.hProcess);
+    if (wait!=WAIT_OBJECT_0 || result!=0 || runtime->displayText()!=L"温度 25°C") return 12;
     if (sendToProcess(pid,std::wstring(maxUnits+1,L'x'))!=SendResult::rejected ||
         sendToProcess(pid,L"line\nbreak")!=SendResult::rejected) return 13;
     HWND endpoint=FindWindowExW(HWND_MESSAGE,nullptr,windowClass,nullptr);
@@ -57,6 +71,10 @@ int testText() {
     return 0;
 }
 int main(int argc,char** argv) {
+    if (argc==3 && std::string_view(argv[1])=="text-child") {
+        const auto pid=static_cast<DWORD>(std::stoul(argv[2]));
+        return weather_ipc::sendToProcess(pid,L"温度 25°C")==weather_ipc::SendResult::accepted ? 0 : 1;
+    }
     winrt::init_apartment(winrt::apartment_type::multi_threaded);
     try {
         if (argc==2 && std::string_view(argv[1])=="text") return testText();
