@@ -16,7 +16,6 @@
       create_main.ps1
       WeatherSecurityReport.ps1
     out/build/x64-mingw/    本地 GCC 编译输出（忽略）
-    out/build/build_mingw/  CI 验证后的交付文件
     out/deps/cppwinrt/     可选本地编译期头文件（忽略）
 
 ## 1. 默认：直接编译 src
@@ -59,7 +58,7 @@ GCC 版本相同不代表头文件相同。独立 MinGW-Builds 工具链可能�
 
 ## 4. 产物、卸载与诊断
 
-本地编译在 out/build/x64-mingw 生成 Weather_Start.exe、WeatherXaml.dll、WeatherXamlUnload.exe。CI 通过后将模块化 GCC 产物及 SHA256 发布到 out/build/build_mingw，供仅拉取远程的用户验证。
+本地编译在 out/build/x64-mingw 生成 Weather_Start.exe、WeatherXaml.dll、WeatherXamlUnload.exe。CI 通过后将模块化 GCC 产物及 SHA256 上传到 Actions artifact native-xaml-release，不再提交二进制或创建额外交付目录。
 
 无参数运行 WeatherXamlUnload.exe 移除文字及观察者，关闭消息接收端；DLL 仍固定在 Explorer 中。显式 --restart-explorer 才会确认并尝试通过 Restart Manager 重启，不强制结束进程。只读诊断：
 
@@ -69,12 +68,12 @@ GCC 版本相同不代表头文件相同。独立 MinGW-Builds 工具链可能�
 
 ## 5. 双轨验证
 
-GitHub Actions 分别测试 GCC 和 MSVC 的模块化及整合模式；模块化编译前后断言根目录生成文件不存在，整合模式检查重复生成确定性。测试覆盖文字协议、非法输入、卸载、XAML 布局和 COM 工厂。失败也生成 test_report.md；全部成功才提交 CI 产物。真实 Explorer 视觉测试仍需本地完成。
+GitHub Actions 分别测试 GCC 和 MSVC 的模块化及整合模式；模块化编译前后断言根目录生成文件不存在，整合模式检查重复生成确定性。测试覆盖文字协议、非法输入、卸载、XAML 布局和 COM 工厂。失败也生成 test_report.md；全部成功才上传 CI 二进制 artifact。真实 Explorer 视觉测试仍需本地完成。
 
 
 ## 6. 实时显示区域与两种模式
 
-UI 分为 geometry（测量）、normal（两行文字）、mosaic（点阵）。在同一 XAML 树中定位 StartButton，取天气 ContentGrid 右边缘到开始按钮左边缘的距离，与共同 Grid 和祖先显式裁剪相交。每 50ms 采样，未找到开始按钮、左右顺序不符或空间不足则隐藏，不修改原天气栏宽度或任务栏列定义。Canvas 不参与内容尺寸计算，不截获鼠标；卸载移除自己的 Canvas。不同 Windows 版本可能使用不同私有名称，需要真实 Explorer 验证。
+UI 分为 geometry（测量）、normal（两行文字）、mosaic（点阵）。在同一 XAML 树中定位 StartButton，取天气 ContentGrid 右边缘到开始按钮左边缘的距离，与共同 Grid 和祖先显式裁剪相交。每 50ms 采样，识别 AutomationId=StartButton；若找不到开始按钮或共同 Grid，则回退到主分支原生天气父 Panel，在实测天气按钮范围内放置显示屏；已知开始按钮边界时不越过该边界，空间不足则隐藏，不修改原天气栏宽度或任务栏列定义。Canvas 不参与内容尺寸计算，不截获鼠标；卸载移除自己的 Canvas。不同 Windows 版本可能使用不同私有名称，需要真实 Explorer 验证。
 
     Weather_Start.exe --normal "Title" "Message"
     Weather_Start.exe --mosaic "你好 Windows"
@@ -82,6 +81,6 @@ UI 分为 geometry（测量）、normal（两行文字）、mosaic（点阵）�
 
 普通模式从天气卡片可见 TextBlock 分别采样上、下行的字体、字号、字重、颜色，缺失时按主题使用主/次文字回退。每行独立测量，超宽才以 24 DIP/s 循环滚动，短文字静止。旧 --text 映射到 Title，Message 为空。
 
-点阵模式使用 GDI 一次性栅格化每个 Unicode 字符，列优先 uint16_t 的低 10 位表示 10 行。2×2 物理像素白点，行距 2px（40px 点阵区域，48px 时上下各 4px）；横向 2px 空列形成点间距，字符间额外增加一列（2px）。每 100ms 前进一列，循环索引而非移动数组，能完整容纳则不滚动。XAML WriteableBitmap 只在内容、尺寸或滚动帧变化时更新；不创建数千个 XAML Rectangle。高 DPI 下按 RasterizationScale 换算，固定物理像素尺寸。GDI 字体链接支持常见中英文，复杂文字塑形、彩色 emoji 不保证。
+点阵模式使用 GDI 一次性栅格化每个 Unicode 字符，列优先 uint16_t 的低 10 位表示 10 行。2×2 物理像素白点，行距 2px（40px 点阵区域，48px 时上下各 4px）；横向 2px 空列形成点间距，字符间额外增加一列（2px）。每 100ms 前进一列，循环索引而非移动数组，能完整容纳则不滚动。XAML WriteableBitmap 只在内容、尺寸或滚动帧变化时更新；不创建数千个 XAML Rectangle。高 DPI 下按 RasterizationScale 换算，固定物理像素尺寸。低于 48 物理像素时压缩行距至 1px 或 0px，保留 2×2 白点和 10 行；不足 20px 隐藏。GDI 字体链接支持常见中英文，复杂文字塑形、彩色 emoji 不保证。
 
 新协议 WST2（dwData=0x57535432）：UTF-16 模式码 1=normal、2=mosaic，随后 Title、NUL、Message、NUL；每字段最多 512 UTF-16 单元，mosaic 的 Message 必须为空。C++ 调用 weather_ipc::sendDisplay({weather_ipc::Mode::normal,L"Title",L"Message"})。旧 WST1 不变，空字符串恢复默认。接收成功不等于视觉显示成功。

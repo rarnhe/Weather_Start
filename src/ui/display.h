@@ -10,20 +10,24 @@ namespace display {
 using namespace winrt::Windows::UI::Xaml;
 using namespace winrt::Windows::UI::Xaml::Controls;
 class Screen {
-    winrt::weak_ref<Grid> parent;
+    winrt::weak_ref<Panel> parent;
+    bool peer=false;
+    const wchar_t* reason=L"not drawn";
     Canvas overlay{nullptr},viewport{nullptr};
     Media::RectangleGeometry clip{nullptr};
     std::unique_ptr<normal::Renderer> normalView;
     std::unique_ptr<mosaic::Renderer> mosaicView;
     std::optional<weather_ipc::Display> content;
     std::chrono::steady_clock::time_point styleAt{};
-    void ensure(Grid const& host) {
+    void ensure(Panel const& host,bool usePeer) {
         uint32_t index{};
-        if (parent.get()==host && overlay && host.Children().IndexOf(overlay,index)) {
-            const auto cols=(std::max)(1u,host.ColumnDefinitions().Size());
-            const auto rows=(std::max)(1u,host.RowDefinitions().Size());
-            if (Grid::GetColumnSpan(overlay)!=static_cast<int>(cols)) Grid::SetColumnSpan(overlay,cols);
-            if (Grid::GetRowSpan(overlay)!=static_cast<int>(rows)) Grid::SetRowSpan(overlay,rows);
+        if (parent.get()==host && peer==usePeer && overlay && host.Children().IndexOf(overlay,index)) {
+            if (auto grid=host.try_as<Grid>();grid && !peer) {
+                const auto cols=(std::max)(1u,grid.ColumnDefinitions().Size());
+                const auto rows=(std::max)(1u,grid.RowDefinitions().Size());
+                if (Grid::GetColumnSpan(overlay)!=static_cast<int>(cols)) Grid::SetColumnSpan(overlay,cols);
+                if (Grid::GetRowSpan(overlay)!=static_cast<int>(rows)) Grid::SetRowSpan(overlay,rows);
+            }
             return;
         }
         remove();
@@ -33,10 +37,14 @@ class Screen {
         overlay.Name(Marker);
         overlay.IsHitTestVisible(false); viewport.IsHitTestVisible(false);
         overlay.Opacity(0);
-        overlay.HorizontalAlignment(HorizontalAlignment::Stretch);
-        overlay.VerticalAlignment(VerticalAlignment::Stretch);
-        Grid::SetColumnSpan(overlay,(std::max)(1u,host.ColumnDefinitions().Size()));
-        Grid::SetRowSpan(overlay,(std::max)(1u,host.RowDefinitions().Size()));
+        peer=usePeer;
+        overlay.HorizontalAlignment(peer?HorizontalAlignment::Left:HorizontalAlignment::Stretch);
+        overlay.VerticalAlignment(peer?VerticalAlignment::Center:VerticalAlignment::Stretch);
+        if (peer) overlay.RenderTransform(Media::TranslateTransform{});
+        if (auto grid=host.try_as<Grid>();grid && !peer) {
+            Grid::SetColumnSpan(overlay,(std::max)(1u,grid.ColumnDefinitions().Size()));
+            Grid::SetRowSpan(overlay,(std::max)(1u,grid.RowDefinitions().Size()));
+        }
         Canvas::SetZIndex(overlay,100);
         viewport.Clip(clip);
         overlay.Children().Append(viewport);
@@ -44,6 +52,7 @@ class Screen {
         parent=winrt::make_weak(host);
     }
 public:
+    const wchar_t* status() const { return reason; }
     void hide() { if (overlay && overlay.Opacity()!=0) overlay.Opacity(0); }
     void remove() {
         if (overlay) {
@@ -58,13 +67,29 @@ public:
         overlay=nullptr; viewport=nullptr; clip=nullptr; parent={}; styleAt={};
     }
     bool draw(geometry::Region const& region,Grid const& weather,weather_ipc::Display const& value,double dt) {
-        ensure(region.host);
-        if (!overlay) return false;
+        ensure(region.host,region.peer);
+        if (!overlay) { reason=L"foreign display marker"; return false; }
+        if (peer) {
+            if (overlay.Width()!=region.area.width) overlay.Width(region.area.width);
+            if (overlay.Height()!=region.area.height) overlay.Height(region.area.height);
+        }
         // Wait until the overlay has been arranged; no guessed coordinates.
-        if (!layout::validSize(overlay.ActualWidth(),overlay.ActualHeight())) { hide(); return false; }
+        if (!layout::validSize(overlay.ActualWidth(),overlay.ActualHeight())) {
+            reason=L"overlay awaiting arrange"; hide(); return false;
+        }
         auto origin=geometry::bounds(overlay,region.host);
+        if (peer) {
+            auto move=overlay.RenderTransform().as<Media::TranslateTransform>();
+            const double dx=region.area.x-origin.x,dy=region.area.y-origin.y;
+            if (std::abs(dx)>0.125) move.X(move.X()+dx);
+            if (std::abs(dy)>0.125) move.Y(move.Y()+dy);
+            origin=geometry::bounds(overlay,region.host);
+            if (std::abs(origin.x-region.area.x)>0.5 || std::abs(origin.y-region.area.y)>0.5) {
+                reason=L"weather peer awaiting position"; hide(); return false;
+            }
+        }
         auto area=layout::intersect(region.area,origin);
-        if (!area) { hide(); return false; }
+        if (!area) { reason=L"overlay outside measured region"; hide(); return false; }
         const auto x=area->x-origin.x,y=area->y-origin.y;
         normal::left(viewport,x); normal::top(viewport,y);
         if (viewport.Width()!=area->width || viewport.Height()!=area->height) {
@@ -91,6 +116,7 @@ public:
             shown=mosaicView->draw(area->width,area->height,region.scale,changed?0:dt);
         }
         content=value;
+        reason=shown?L"renderer visible":L"renderer has insufficient height or width";
         if (overlay.Opacity()!=(shown?1:0)) overlay.Opacity(shown?1:0);
         return shown;
     }

@@ -16,6 +16,7 @@ class Renderer {
     Media::Imaging::WriteableBitmap bitmap{nullptr};
     Ring ring;
     size_t columns=0;
+    unsigned pitch=0;
     bool dirty=true;
 public:
     explicit Renderer(Canvas const& canvas) {
@@ -25,18 +26,21 @@ public:
     }
     void configure(std::wstring_view text) { ring.set(encode(text)); dirty=true; }
     bool draw(double width,double height,double scale,double dt) {
-        if (height*scale<bitmapHeight+8 || width*scale<dot) return false;
+        const double pixels=height*scale;
+        if (pixels<rows*dot || width*scale<dot) return false;
+        const unsigned nextPitch=pixels>=48?4:pixels>=30?3:2;
+        const unsigned pixelHeight=rows*nextPitch;
         const auto count=static_cast<size_t>((std::min)(4096.0,std::floor(width*scale/dot)));
         if (!count) return false;
-        if (count!=columns || !bitmap) {
-            columns=count;
-            bitmap=Media::Imaging::WriteableBitmap(static_cast<int>(columns*dot),bitmapHeight);
+        if (count!=columns || pitch!=nextPitch || !bitmap) {
+            columns=count; pitch=nextPitch;
+            bitmap=Media::Imaging::WriteableBitmap(static_cast<int>(columns*dot),pixelHeight);
             image.Source(bitmap); dirty=true;
         }
-        const double w=columns*dot/scale,h=bitmapHeight/scale;
+        const double w=columns*dot/scale,h=pixelHeight/scale;
         if (image.Width()!=w) image.Width(w);
         if (image.Height()!=h) image.Height(h);
-        const double y=std::floor((height*scale-bitmapHeight)/2)/scale;
+        const double y=std::floor((height*scale-pixelHeight)/2)/scale;
         if (Canvas::GetTop(image)!=y) Canvas::SetTop(image,y);
         if (Canvas::GetLeft(image)!=0) Canvas::SetLeft(image,0);
         const bool changed=ring.advance(columns,dt);
@@ -47,14 +51,14 @@ public:
         uint8_t* bytes=nullptr;
         winrt::check_hresult(access->Buffer(&bytes));
         const size_t stride=columns*dot;
-        const size_t length=stride*bitmapHeight*4;
+        const size_t length=stride*pixelHeight*4;
         if (!bytes || buffer.Capacity()<length) throw winrt::hresult_error(E_UNEXPECTED);
         std::memset(bytes,0,length);
         for (size_t x=0;x<columns;++x) {
             const auto bits=ring.at(x,columns);
             for (unsigned y=0;y<rows;++y) if (bits&(1u<<y))
                 for (unsigned dy=0;dy<dot;++dy)
-                    std::memset(bytes+((y*rowPitch+dy)*stride+x*dot)*4,255,dot*4);
+                    std::memset(bytes+((y*pitch+dy)*stride+x*dot)*4,255,dot*4);
         }
         bitmap.Invalidate(); dirty=false;
         return true;

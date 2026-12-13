@@ -2,7 +2,7 @@ name: Native XAML dual-source validation
 on:
   pull_request:
     branches: [main]
-    paths-ignore: ['test_report.md', 'out/build/build_mingw/*.exe', 'out/build/build_mingw/*.dll', 'out/build/build_mingw/*.sha256']
+    paths-ignore: ['test_report.md']
 permissions:
   contents: write
 jobs:
@@ -15,11 +15,6 @@ jobs:
       - uses: actions/checkout@v5
         with:
           ref: ${{ github.event.pull_request.head.sha }}
-      - name: Clean previous binaries
-        run: |
-          foreach ($name in @('Weather_Start.exe','WeatherXaml.dll','WeatherXamlUnload.exe')) {
-            Remove-Item "out/build/build_mingw/$name","out/build/build_mingw/$name.sha256" -Force -ErrorAction SilentlyContinue
-          }
       - uses: msys2/setup-msys2@v2
         id: msys2
         with:
@@ -52,7 +47,7 @@ jobs:
       - name: Configure and compile modular sources
         id: modular_build
         run: |
-          cmake -S . -B out/build/x64-modular -A x64 -DBUILD_TESTING=ON -DWEATHER_BUILD_MODULAR=ON -DWEATHER_PUBLISH_BINARIES=OFF
+          cmake -S . -B out/build/x64-modular -A x64 -DBUILD_TESTING=ON -DWEATHER_BUILD_MODULAR=ON
           if ($LASTEXITCODE) { exit $LASTEXITCODE }
           cmake --build out/build/x64-modular --config Release
           exit $LASTEXITCODE
@@ -78,7 +73,7 @@ jobs:
         run: |
           $bin = (Join-Path '${{ steps.msys2.outputs.msys2-location }}' 'ucrt64/bin').Replace('\','/')
           $env:PATH = "$bin;$env:SystemRoot\System32;$env:SystemRoot;$env:SystemRoot\System32\WindowsPowerShell\v1.0;" + (Split-Path (Get-Command cmake.exe).Source)
-          cmake -S . -B out/build/x64-mingw-root -G 'MinGW Makefiles' "-DCMAKE_CXX_COMPILER:FILEPATH=$bin/g++.exe" "-DCMAKE_MAKE_PROGRAM:FILEPATH=$bin/mingw32-make.exe" "-DCMAKE_RC_COMPILER:FILEPATH=$bin/windres.exe" -DCMAKE_BUILD_TYPE=Release -DBUILD_TESTING=ON -DWEATHER_BUILD_MODULAR=OFF -DWEATHER_PUBLISH_BINARIES=OFF
+          cmake -S . -B out/build/x64-mingw-root -G 'MinGW Makefiles' "-DCMAKE_CXX_COMPILER:FILEPATH=$bin/g++.exe" "-DCMAKE_MAKE_PROGRAM:FILEPATH=$bin/mingw32-make.exe" "-DCMAKE_RC_COMPILER:FILEPATH=$bin/windres.exe" -DCMAKE_BUILD_TYPE=Release -DBUILD_TESTING=ON -DWEATHER_BUILD_MODULAR=OFF
           if ($LASTEXITCODE) { exit $LASTEXITCODE }
           cmake --build out/build/x64-mingw-root --parallel 2
           if ($LASTEXITCODE) { exit $LASTEXITCODE }
@@ -87,7 +82,7 @@ jobs:
       - name: Configure and compile all targets
         id: build
         run: |
-          cmake -S . -B out/build/x64-release -A x64 -DBUILD_TESTING=ON -DWEATHER_BUILD_MODULAR=OFF -DWEATHER_PUBLISH_BINARIES=OFF
+          cmake -S . -B out/build/x64-release -A x64 -DBUILD_TESTING=ON -DWEATHER_BUILD_MODULAR=OFF
           if ($LASTEXITCODE) { exit $LASTEXITCODE }
           cmake --build out/build/x64-release --config Release
           exit $LASTEXITCODE
@@ -99,24 +94,21 @@ jobs:
       - name: Security diagnostic self-test
         id: security
         run: ./scripts/WeatherSecurityReport.ps1 -SelfTest
-      - name: Verify delivery
+      - name: Verify build artifacts
         id: copy
         run: |
-          New-Item -ItemType Directory -Force out/build/build_mingw | Out-Null
-          foreach ($name in @('Weather_Start.exe','WeatherXaml.dll','WeatherXamlUnload.exe')) {
-            Copy-Item "out/build/x64-mingw/$name" "out/build/build_mingw/$name" -Force
-          }
-          cmake "-DDELIVERY_DIR=$PWD/out/build/build_mingw" -P tests/hash_delivery.cmake
+          if (Test-Path out/build/build_mingw) { throw 'Legacy delivery directory must not exist' }
+          cmake "-DDELIVERY_DIR=$PWD/out/build/x64-mingw" -P tests/hash_delivery.cmake
           if ($LASTEXITCODE) { exit $LASTEXITCODE }
           foreach ($name in @('Weather_Start.exe','WeatherXaml.dll','WeatherXamlUnload.exe')) {
-            $actual = (Get-FileHash "out/build/build_mingw/$name").Hash
-            $expected = ((Get-Content "out/build/build_mingw/$name.sha256") -split '\s+')[0]
-            if ($actual -ne $expected) { throw "Delivery hash mismatch: $name" }
+            $actual = (Get-FileHash "out/build/x64-mingw/$name").Hash
+            $expected = ((Get-Content "out/build/x64-mingw/$name.sha256") -split '\s+')[0]
+            if ($actual -ne $expected) { throw "Build hash mismatch: $name" }
           }
       - name: Report
         if: always()
         run: |
-          @('# Weather_Start — modular and generated test report','', 'Generated sources: ${{ steps.generate.outcome }}','MSVC root build: ${{ steps.build.outcome }}','MSVC root CTest: ${{ steps.test.outcome }}','MSVC modular build: ${{ steps.modular_build.outcome }}','MSVC modular CTest: ${{ steps.modular_test.outcome }}','MinGW GCC root build and CTest: ${{ steps.gcc_root.outcome }}','MinGW GCC modular build and CTest: ${{ steps.gcc_modular.outcome }}','Security diagnostic self-test: ${{ steps.security.outcome }}','Copy: ${{ steps.copy.outcome }}','Source: ${{ github.event.pull_request.head.sha }}','Run: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}','Live Explorer visual test: not performed') | Set-Content test_report.md
+          @('# Weather_Start — modular and generated test report','', 'Generated sources: ${{ steps.generate.outcome }}','MSVC root build: ${{ steps.build.outcome }}','MSVC root CTest: ${{ steps.test.outcome }}','MSVC modular build: ${{ steps.modular_build.outcome }}','MSVC modular CTest: ${{ steps.modular_test.outcome }}','MinGW GCC root build and CTest: ${{ steps.gcc_root.outcome }}','MinGW GCC modular build and CTest: ${{ steps.gcc_modular.outcome }}','Security diagnostic self-test: ${{ steps.security.outcome }}','Build artifact integrity: ${{ steps.copy.outcome }}','Source: ${{ github.event.pull_request.head.sha }}','Run: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}','Live Explorer visual test: not performed') | Set-Content test_report.md
           Get-Content test_report.md >> $env:GITHUB_STEP_SUMMARY
       - uses: actions/upload-artifact@v5
         if: always()
@@ -128,36 +120,22 @@ jobs:
         with:
           name: native-xaml-release
           path: |
-            out/build/build_mingw/Weather_Start.exe
-            out/build/build_mingw/WeatherXaml.dll
-            out/build/build_mingw/WeatherXamlUnload.exe
-            out/build/build_mingw/*.sha256
+            out/build/x64-mingw/Weather_Start.exe
+            out/build/x64-mingw/WeatherXaml.dll
+            out/build/x64-mingw/WeatherXamlUnload.exe
+            out/build/x64-mingw/*.sha256
             scripts/WeatherSecurityReport.ps1
             test_report.md
-      - name: Publish report and binaries
+      - name: Publish report only
         if: always() && github.event.pull_request.head.repo.full_name == github.repository
         env:
           BRANCH: ${{ github.event.pull_request.head.ref }}
           SOURCE: ${{ github.event.pull_request.head.sha }}
-          TEST: ${{ steps.test.outcome }}
-          COPY: ${{ steps.copy.outcome }}
-          GEN: ${{ steps.generate.outcome }}
-          ROOT_BUILD: ${{ steps.build.outcome }}
-          MOD_BUILD: ${{ steps.modular_build.outcome }}
-          MOD_TEST: ${{ steps.modular_test.outcome }}
-          SECURITY: ${{ steps.security.outcome }}
-          GCC_ROOT: ${{ steps.gcc_root.outcome }}
-          GCC_MODULAR: ${{ steps.gcc_modular.outcome }}
         run: |
           git fetch origin "refs/heads/$env:BRANCH"
           if ($LASTEXITCODE -or (git rev-parse FETCH_HEAD) -ne $env:SOURCE) { throw 'Stale source' }
           if ((git rev-parse HEAD) -ne $env:SOURCE) { throw 'Unexpected checkout' }
           git add test_report.md
-          if ($env:GEN -eq 'success' -and $env:ROOT_BUILD -eq 'success' -and $env:TEST -eq 'success' -and $env:MOD_BUILD -eq 'success' -and $env:MOD_TEST -eq 'success' -and $env:GCC_ROOT -eq 'success' -and $env:GCC_MODULAR -eq 'success' -and $env:SECURITY -eq 'success' -and $env:COPY -eq 'success') {
-            git add -f out/build/build_mingw/Weather_Start.exe out/build/build_mingw/WeatherXaml.dll out/build/build_mingw/Weather_Start.exe.sha256 out/build/build_mingw/WeatherXaml.dll.sha256 out/build/build_mingw/WeatherXamlUnload.exe out/build/build_mingw/WeatherXamlUnload.exe.sha256
-          } else {
-            git rm -f --ignore-unmatch out/build/build_mingw/Weather_Start.exe out/build/build_mingw/WeatherXaml.dll out/build/build_mingw/Weather_Start.exe.sha256 out/build/build_mingw/WeatherXaml.dll.sha256 out/build/build_mingw/WeatherXamlUnload.exe out/build/build_mingw/WeatherXamlUnload.exe.sha256
-          }
           git config user.name 'github-actions[bot]'
           git config user.email '41898282+github-actions[bot]@users.noreply.github.com'
           git diff --cached --quiet

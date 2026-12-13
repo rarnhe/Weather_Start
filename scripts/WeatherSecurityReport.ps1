@@ -1,12 +1,14 @@
 [CmdletBinding()]
 param(
     [ValidateRange(1,168)][int]$Hours = 2,
-    [string]$BinaryDirectory = (Join-Path (Split-Path -Parent $PSScriptRoot) 'out/build/build_mingw'),
-    [string]$OutputPath = (Join-Path $BinaryDirectory 'WeatherSecurity.log'),
+    [string]$BinaryDirectory,
+    [string]$OutputPath,
     [datetime]$Since = [datetime]::MinValue,
     [switch]$SelfTest
 )
 $ErrorActionPreference = 'Stop'
+if (!$BinaryDirectory) { $BinaryDirectory = Join-Path (Split-Path -Parent $PSScriptRoot) 'out/build/x64-mingw' }
+if (!$OutputPath) { $OutputPath = Join-Path $BinaryDirectory 'WeatherSecurity.log' }
 $names = @('Weather_Start.exe','WeatherXaml.dll','WeatherXamlUnload.exe')
 $lines = [System.Collections.Generic.List[string]]::new()
 function Add-Line([string]$Text) { $lines.Add($Text) }

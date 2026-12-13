@@ -24,7 +24,6 @@ set(CMAKE_CXX_STANDARD_REQUIRED ON)
 set(CMAKE_MSVC_RUNTIME_LIBRARY "MultiThreaded$<$<CONFIG:Debug>:Debug>")
 include(CTest)
 option(WEATHER_BUILD_MODULAR "Compile directly from src instead of generated main.cpp/main.h" ON)
-option(WEATHER_PUBLISH_BINARIES "Copy validated binaries into out/build/build_mingw" OFF)
 if(WEATHER_BUILD_MODULAR)
   set(WEATHER_LAUNCHER_SRC src/launcher/launcher.cpp)
   set(WEATHER_XAML_SRC src/ui/weather_xaml.cpp)
@@ -89,6 +88,7 @@ if(BUILD_TESTING)
   add_test(NAME weather_start_gap COMMAND test_weather gap)
   add_test(NAME weather_normal_marquee COMMAND test_weather marquee)
   add_test(NAME weather_mosaic_raster COMMAND test_weather_peer raster)
+  add_test(NAME weather_original_peer_fallback COMMAND test_weather_peer peer-fallback)
   add_executable(test_cleanup tests/test_cleanup.cpp)
   if(MSVC)
     target_compile_options(test_cleanup PRIVATE /utf-8 /EHsc /bigobj)
@@ -120,20 +120,6 @@ if(BUILD_TESTING)
   if(NOT WEATHER_BUILD_MODULAR)
     add_test(NAME generated_sources_current COMMAND "${WEATHER_POWERSHELL}" -NoProfile -File "${CMAKE_SOURCE_DIR}/scripts/create_main.ps1" -Check)
   endif()
-  add_test(NAME security_report_self_test COMMAND "${WEATHER_POWERSHELL}" -NoProfile -File "${CMAKE_SOURCE_DIR}/scripts/WeatherSecurityReport.ps1" -BinaryDirectory "${CMAKE_SOURCE_DIR}/out/build/build_mingw" -OutputPath "${CMAKE_CURRENT_BINARY_DIR}/WeatherSecurity.log" -SelfTest)
+  add_test(NAME security_report_self_test COMMAND "${WEATHER_POWERSHELL}" -NoProfile -File "${CMAKE_SOURCE_DIR}/scripts/WeatherSecurityReport.ps1" -BinaryDirectory "$<TARGET_FILE_DIR:Weather_Start>" -OutputPath "${CMAKE_CURRENT_BINARY_DIR}/WeatherSecurity.log" -SelfTest)
 endif()
 
-# Published artifacts (CI uses MinGW-w64 GCC).
-if(WEATHER_PUBLISH_BINARIES)
-# Synchronize the visual-test output directory after a successful build.
-set(WEATHER_DELIVERY_DIR "${CMAKE_SOURCE_DIR}/out/build/build_mingw")
-add_custom_target(weather_delivery ALL
-  COMMAND "${CMAKE_COMMAND}" -E make_directory "${WEATHER_DELIVERY_DIR}"
-  COMMAND "${CMAKE_COMMAND}" -E copy_if_different "$<TARGET_FILE:Weather_Start>" "${WEATHER_DELIVERY_DIR}/Weather_Start.exe"
-  COMMAND "${CMAKE_COMMAND}" -E copy_if_different "$<TARGET_FILE:WeatherXaml>" "${WEATHER_DELIVERY_DIR}/WeatherXaml.dll"
-  COMMAND "${CMAKE_COMMAND}" -E copy_if_different "$<TARGET_FILE:WeatherXamlUnload>" "${WEATHER_DELIVERY_DIR}/WeatherXamlUnload.exe"
-  COMMAND "${CMAKE_COMMAND}" "-DDELIVERY_DIR=${WEATHER_DELIVERY_DIR}" -P "${CMAKE_SOURCE_DIR}/tests/hash_delivery.cmake"
-  DEPENDS Weather_Start WeatherXaml WeatherXamlUnload
-  VERBATIM
-)
-endif()

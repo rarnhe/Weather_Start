@@ -5,6 +5,7 @@
 #include <winrt/Windows.UI.Xaml.Media.h>
 #include <winrt/Windows.Foundation.Collections.h>
 #include <chrono>
+#include <winrt/Windows.UI.Xaml.Automation.h>
 
 namespace geometry {
 using namespace winrt::Windows::UI::Xaml;
@@ -14,8 +15,8 @@ inline layout::Box bounds(FrameworkElement const& element, UIElement const& rela
         static_cast<float>(element.ActualWidth()),static_cast<float>(element.ActualHeight())});
     return {r.X,r.Y,r.Width,r.Height};
 }
-inline bool startIdentity(std::wstring_view name,std::wstring_view type) {
-    return name==L"StartButton" || name==L"StartMenuButton" ||
+inline bool startIdentity(std::wstring_view name,std::wstring_view type,std::wstring_view automationId={}) {
+    return automationId==L"StartButton" || name==L"StartButton" || name==L"StartMenuButton" ||
         type==L"Taskbar.StartButton" || type==L"Taskbar.StartMenuButton";
 }
 inline DependencyObject parent(DependencyObject const& n) {
@@ -78,7 +79,7 @@ inline void findStart(DependencyObject const& n,UIElement const& root,layout::Bo
     if (!n || !budget || depth>80) return;
     --budget;
     if (auto e=n.try_as<FrameworkElement>();e &&
-        startIdentity(e.Name(),winrt::get_class_name(e)) && visible(e)) {
+        startIdentity(e.Name(),winrt::get_class_name(e),Automation::AutomationProperties::GetAutomationId(e)) && visible(e)) {
         const auto b=bounds(e,root);
         if (layout::validSize(b.width,b.height) && b.y<weather.y+weather.height &&
             b.y+b.height>weather.y) {
@@ -90,10 +91,52 @@ inline void findStart(DependencyObject const& n,UIElement const& root,layout::Bo
     children(n,[&](auto const& child) { if (budget) findStart(child,root,weather,best,distance,budget,depth+1); });
 }
 struct Region {
-    Grid host{nullptr};
+    Panel host{nullptr};
     layout::Box area{};
     double scale=1;
+    bool peer=false;
 };
+// The original weather peer path is bounded by the measured button, not by
+// an assumed taskbar width. The custom weather panel may be narrower than
+// its button; only explicit ancestor clips constrain this original path.
+inline std::optional<Region> finishRegion(Panel const& host,std::optional<layout::Box> region,bool peer) {
+    for (DependencyObject n=host;n && region;n=parent(n)) {
+        if (auto e=n.try_as<UIElement>();e) {
+            if (auto clip=e.Clip()) {
+                auto r=e.TransformToVisual(host).TransformBounds(clip.Bounds());
+                region=layout::intersect(*region,{r.X,r.Y,r.Width,r.Height});
+            }
+        }
+    }
+    if (!region) return {};
+    double scale=1;
+    if (auto xr=host.XamlRoot()) scale=xr.RasterizationScale();
+    if (!std::isfinite(scale) || scale<=0) scale=1;
+    const double right=std::floor((region->x+region->width)*scale+1e-6)/scale;
+    const double bottom=std::floor((region->y+region->height)*scale+1e-6)/scale;
+    region->x=std::ceil(region->x*scale-1e-6)/scale;
+    region->y=std::ceil(region->y*scale-1e-6)/scale;
+    region->width=right-region->x; region->height=bottom-region->y;
+    if (!layout::validSize(region->width,region->height)) return {};
+    return Region{host,*region,scale,peer};
+}
+inline std::optional<Region> weatherPeer(Grid const& weather,FrameworkElement const& button,
+                                         Panel const& panel,FrameworkElement const& start=nullptr) {
+    if (!panel || !visible(panel)) return {};
+    uint32_t index{};
+    if (!panel.Children().IndexOf(weather,index)) return {};
+    const auto w=bounds(weather,panel),b=bounds(button,panel);
+    if (!layout::fits(w,b)) return {};
+    const double left=w.x+w.width+2;
+    double right=b.x+b.width;
+    if (start) {
+        const auto s=bounds(start,panel);
+        if (layout::validSize(s.width,s.height) && s.y<b.y+b.height && s.y+s.height>b.y &&
+            s.x+s.width>left) right=(std::min)(right,s.x);
+    }
+    if (!layout::validSize(right-left,b.height)) return {};
+    return finishRegion(panel,layout::Box{left,b.y,right-left,b.height},true);
+}
 class GapSensor {
     winrt::weak_ref<FrameworkElement> start;
     winrt::weak_ref<DependencyObject> root;
@@ -102,68 +145,47 @@ class GapSensor {
 public:
     void reset() { start={}; root={}; retry={}; }
     const wchar_t* status() const { return reason; }
-    std::optional<Region> sample(Grid const& weather,FrameworkElement const& button,UIElement rootHint=nullptr) {
+    std::optional<Region> sample(Grid const& weather,FrameworkElement const& button,UIElement rootHint=nullptr,
+                                 Panel fallback=nullptr) {
         if (!weather || !button || !visible(weather)) { reason=L"weather not visible"; return {}; }
         auto visualRoot=rootOf(weather);
         if (!rootHint) if (auto xr=button.XamlRoot()) rootHint=xr.Content();
-        if (rootHint && visualRoot==weather) visualRoot=rootHint;
+        if (rootHint) visualRoot=rootHint;
         auto rootUi=visualRoot.try_as<UIElement>();
-        if (!rootUi) { reason=L"no visual root"; return {}; }
         auto now=std::chrono::steady_clock::now();
         if (root.get()!=visualRoot) { reset(); root=winrt::make_weak(visualRoot); }
         auto edge=start.get();
-        if (edge && (!visible(edge) || (!ancestor(edge,visualRoot) && !rootHint))) { start={}; edge=nullptr; retry={}; }
-        if (!edge && now>=retry) {
+        if (edge && (!visible(edge) || (button.XamlRoot() && edge.XamlRoot()!=button.XamlRoot()))) {
+            start={}; edge=nullptr; retry={};
+        }
+        if (!edge && now>=retry && rootUi) {
             retry=now+std::chrono::seconds(1);
             unsigned budget=4096;
-            // Search progressively wider common containers. Island-internal
-            // roots may not expose the same coordinate space as the taskbar.
-            for (auto n=parent(weather);n && budget && !edge;n=parent(n)) {
-                if (auto candidate=n.try_as<Grid>()) {
-                    double distance=1e100;
-                    findStart(candidate,candidate,bounds(weather,candidate),edge,distance,budget);
-                }
-            }
-            if (!edge && rootHint && budget) {
-                double distance=1e100;
-                findStart(rootHint,rootHint,bounds(weather,rootHint),edge,distance,budget);
-            }
+            double distance=1e100;
+            findStart(visualRoot,rootUi,bounds(weather,rootUi),edge,distance,budget);
             if (edge) start=winrt::make_weak(edge);
         }
-        if (!edge) { reason=L"StartButton not found"; return {}; }
-        auto host=commonGrid(weather,edge);
-        if (!host && rootHint) {
-            unsigned budget=4096;
-            host=commonFrom(rootHint,weather,edge,budget).host;
-        }
-        if (!host || !visible(host)) {
-            start={}; retry={}; // A recycled StartButton must be rediscovered.
-            reason=L"no common visible Grid"; return {};
-        }
-        auto region=layout::clearGap(bounds(weather,host),bounds(edge,host),bounds(button,host),
-                                     {0,0,host.ActualWidth(),host.ActualHeight()});
-        // Respect ancestor clips; never extend into a different XAML island.
-        for (DependencyObject n=host;n && region;n=parent(n)) {
-            if (auto e=n.try_as<UIElement>();e) {
-                if (auto clip=e.Clip()) {
-                    auto r=e.TransformToVisual(host).TransformBounds(clip.Bounds());
-                    region=layout::intersect(*region,{r.X,r.Y,r.Width,r.Height});
-                }
+        if (edge) {
+            auto host=commonGrid(weather,edge);
+            if (!host && rootHint) {
+                unsigned budget=4096;
+                host=commonFrom(rootHint,weather,edge,budget).host;
             }
+            if (host && visible(host)) {
+                auto region=finishRegion(host,layout::clearGap(bounds(weather,host),bounds(edge,host),bounds(button,host),
+                    {0,0,host.ActualWidth(),host.ActualHeight()}),false);
+                if (region) { reason=L"measured StartButton gap"; return region; }
+                reason=L"no clear StartButton gap or ancestor clip";
+                return {};
+            }
+            // Detached/recycled controls must not remain cached.
+            start={}; retry={};
         }
-        if (!region) { reason=L"no clear gap or ancestor clip"; return {}; }
-        double scale=1;
-        if (auto xr=host.XamlRoot()) scale=xr.RasterizationScale();
-        if (!std::isfinite(scale) || scale<=0) scale=1;
-        // Align inward to physical pixel boundaries.
-        const double right=std::floor((region->x+region->width)*scale)/scale;
-        const double bottom=std::floor((region->y+region->height)*scale)/scale;
-        region->x=std::ceil(region->x*scale)/scale;
-        region->y=std::ceil(region->y*scale)/scale;
-        region->width=right-region->x; region->height=bottom-region->y;
-        if (!layout::validSize(region->width,region->height)) { reason=L"gap below one physical pixel"; return {}; }
-        reason=L"measured";
-        return Region{host,*region,scale};
+        if (auto region=weatherPeer(weather,button,fallback,edge)) {
+            reason=L"measured original weather peer gap"; return region;
+        }
+        reason=edge?L"no common visible Grid or weather peer space":L"StartButton not found and no weather peer space";
+        return {};
     }
 };
 }

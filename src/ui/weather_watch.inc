@@ -102,6 +102,7 @@ private:
     std::chrono::steady_clock::time_point nextSample{},lastFrame{},retryAfter{};
     layout::Stability stability;
     std::optional<bool> lastVisible;
+    std::wstring lastDisplayStatus;
     std::optional<layout::Readiness> lastState;
     bool running=false, installed=false, suspended=false, changing=false;
     struct Change {
@@ -116,7 +117,7 @@ private:
         installed=false;
         stability.reset(); sensor.reset();
         sampledGrid={}; sampledPanel={};
-        lastState.reset(); lastVisible.reset();
+        lastState.reset(); lastVisible.reset(); lastDisplayStatus.clear();
         nextSample={}; lastFrame={}; retryAfter={};
         screen.remove();
     }
@@ -137,7 +138,7 @@ private:
         if (sampledGrid.get()!=parts.grid || sampledPanel.get()!=parts.panel) {
             if (installed) Log(L"Weather template replaced; waiting for stable layout");
             installed=false; stability.reset(); sensor.reset(); screen.remove();
-            lastState.reset(); lastVisible.reset(); nextSample={}; lastFrame={};
+            lastState.reset(); lastVisible.reset(); lastDisplayStatus.clear(); nextSample={}; lastFrame={};
             sampledGrid=parts.grid ? make_weak(parts.grid) : weak_ref<Grid>{};
             sampledPanel=parts.panel ? make_weak(parts.panel) : weak_ref<Panel>{};
         }
@@ -160,14 +161,18 @@ private:
         const double dt=lastFrame.time_since_epoch().count() ?
             (std::min)(0.25,std::chrono::duration<double>(now-lastFrame).count()) : 0;
         lastFrame=now;
-        auto region=sensor.sample(parts.grid,target);
+        auto region=sensor.sample(parts.grid,target,nullptr,parts.panel);
         bool shown=false;
         if (region) shown=screen.draw(*region,parts.grid,owner->display(),dt);
         else screen.hide();
-        if (lastVisible!=shown) {
-            lastVisible=shown;
-            Log(shown ? L"Weather display in measured StartButton gap; visualProof=manual" :
-                        (std::wstring(L"Weather display hidden: ")+sensor.status()+L" (or awaiting layout)"));
+        std::wstring status=sensor.status();
+        if (region) status+=std::wstring(L"; ")+screen.status();
+        if (lastVisible!=shown || lastDisplayStatus!=status) {
+            lastVisible=shown; lastDisplayStatus=status;
+            std::wstring detail=region ? L" width="+std::to_wstring(region->area.width)+
+                L" height="+std::to_wstring(region->area.height)+L" scale="+std::to_wstring(region->scale) : L"";
+            Log(std::wstring(shown?L"Weather display visible: ":L"Weather display hidden: ")+status+detail+
+                L"; visualProof=manual");
         }
     }
 };
