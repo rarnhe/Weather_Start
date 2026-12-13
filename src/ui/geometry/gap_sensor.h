@@ -18,7 +18,22 @@ inline bool startIdentity(std::wstring_view name,std::wstring_view type) {
     return name==L"StartButton" || name==L"StartMenuButton" ||
         type==L"Taskbar.StartButton" || type==L"Taskbar.StartMenuButton";
 }
-inline DependencyObject parent(DependencyObject const& n) { return Media::VisualTreeHelper::GetParent(n); }
+inline DependencyObject parent(DependencyObject const& n) {
+    if (auto p=Media::VisualTreeHelper::GetParent(n)) return p;
+    if (auto e=n.try_as<FrameworkElement>()) return e.Parent();
+    return nullptr;
+}
+template<class Visit> void children(DependencyObject const& n,Visit visit) {
+    const int count=Media::VisualTreeHelper::GetChildrenCount(n);
+    for (int i=0;i<count;++i) visit(Media::VisualTreeHelper::GetChild(n,i));
+    // Programmatically constructed or not-yet-loaded panels can have logical
+    // children before VisualTreeHelper exposes them.
+    if (auto panel=n.try_as<Panel>()) for (auto const& child:panel.Children()) {
+        bool seen=false;
+        for (int i=0;i<count && !seen;++i) seen=Media::VisualTreeHelper::GetChild(n,i)==child;
+        if (!seen) visit(child);
+    }
+}
 inline bool ancestor(DependencyObject const& node,DependencyObject const& target) {
     for (auto n=node;n;n=parent(n)) if (n==target) return true;
     return false;
@@ -54,8 +69,7 @@ inline void findStart(DependencyObject const& n,UIElement const& root,layout::Bo
         }
         return;
     }
-    for (int i=0;i<Media::VisualTreeHelper::GetChildrenCount(n) && budget;++i)
-        findStart(Media::VisualTreeHelper::GetChild(n,i),root,weather,best,distance,budget,depth+1);
+    children(n,[&](auto const& child) { if (budget) findStart(child,root,weather,best,distance,budget,depth+1); });
 }
 struct Region {
     Grid host{nullptr};

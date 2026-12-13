@@ -59,6 +59,9 @@ int exercise(std::string_view scenario) {
             <<L" start="<<s.x<<L","<<s.y<<L","<<s.width<<L","<<s.height
             <<L" button="<<b.x<<L","<<b.y<<L","<<b.width<<L","<<b.height
             <<L" root type="<<winrt::get_class_name(geometry::rootOf(f.weather)).c_str()
+            <<L" rootIsFixture="<<(geometry::rootOf(f.weather)==f.root)
+            <<L" startName="<<f.start.Name().c_str()<<L" visible="<<geometry::visible(f.start)
+            <<L" rootVisualChildren="<<Media::VisualTreeHelper::GetChildrenCount(f.root)
             <<L" region="<<(region?region->area.width:-1)<<L"\n";
         return 10;
     }

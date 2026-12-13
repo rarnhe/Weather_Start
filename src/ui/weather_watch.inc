@@ -167,7 +167,7 @@ private:
         if (lastVisible!=shown) {
             lastVisible=shown;
             Log(shown ? L"Weather display in measured StartButton gap; visualProof=manual" :
-                        L"Weather display hidden: gap unavailable or awaiting layout");
+                        (std::wstring(L"Weather display hidden: ")+sensor.status()+L" (or awaiting layout)"));
         }
     }
 };
