@@ -139,6 +139,7 @@ inline FrameworkElement lastTaskIcon(UIElement const& root,FrameworkElement cons
         considerTaskEdge(start,root,band,best,right);
         children(repeater,[&](auto const& child) {
             if (auto e=child.try_as<FrameworkElement>();e &&
+                e.Name()!=L"WeatherStartGapOverlay" &&
                 !trayIdentity(e.Name(),winrt::get_class_name(e)) && !containsNode(e,weather))
                 considerTaskEdge(e,root,band,best,right);
         });
@@ -245,7 +246,7 @@ public:
         if (side==layout::GapSide::leftOfWeather) {
             // Re-scan on every observation: app additions, removals and
             // resizing must invalidate the stable gap before another frame.
-            auto gap=layout::leftTaskGap(band,boundaryBox,{0,0,rootUi.as<FrameworkElement>().ActualWidth(),rootUi.as<FrameworkElement>().ActualHeight()});
+            auto gap=layout::panelPlan(boundaryBox,band,band);
             if (!gap) {observation=L"no clear last task icon gap";return;}
             requested=measured=band.x-boundaryBox.x-boundaryBox.width;
             reading=layout::GapReading{band,boundaryBox,p.x,p.y,p.height,requested,measured,revision,side};

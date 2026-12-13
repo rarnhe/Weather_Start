@@ -9,10 +9,10 @@ inline Grid commonGrid(FrameworkElement const& button,FrameworkElement const& st
     // Choose the nearest shared Grid above the weather button, not its
     // RootPanel or ItemsRepeater. Both endpoints must be in this subtree.
     for (auto n=parent(button);n;n=parent(n)) {
-        if (auto g=n.try_as<Grid>();g && containsNode(g,start) && containsNode(root,g)) return g;
+        if (auto g=n.try_as<Grid>();g && g.Name()!=L"TaskbarFrameRepeater" && containsNode(g,start) && containsNode(root,g)) return g;
         if (n==root) break;
     }
-    if (auto g=root.try_as<Grid>();g && containsNode(g,button) && containsNode(g,start)) return g;
+    if (auto g=root.try_as<Grid>();g && g.Name()!=L"TaskbarFrameRepeater" && containsNode(g,button) && containsNode(g,start)) return g;
     return nullptr;
 }
 inline constexpr wchar_t gapOverlayName[]=L"WeatherStartGapOverlay";
