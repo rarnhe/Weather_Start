@@ -9,6 +9,6 @@ MinGW GCC root build and CTest: skipped
 MinGW GCC modular build and CTest: failure
 Security diagnostic self-test: skipped
 Build artifact integrity: skipped
-Source: a57802fea10b2ff6a73b1402ebd1d476a6ab9de9
-Run: https://github.com/rarnhe/Weather_Start/actions/runs/49116874961
+Source: 5ab26495ba17c5114dc91abb3bf5770270d5fea1
+Run: https://github.com/rarnhe/Weather_Start/actions/runs/49117048161
 Live Explorer visual test: not performed
