@@ -2,11 +2,11 @@
 
 Generated sources: success
 Root build: success
-Root CTest: failure
-Modular build: skipped
-Modular CTest: skipped
-Security diagnostic self-test: skipped
-Copy: skipped
-Source: d29cac02100cb8519d429216afa6b5c04a32b44c
-Run: https://github.com/rarnhe/Weather_Start/actions/runs/49059788571
+Root CTest: success
+Modular build: success
+Modular CTest: success
+Security diagnostic self-test: success
+Copy: success
+Source: f0cb86f1d447051fdc04e2ecfb71532378e0149f
+Run: https://github.com/rarnhe/Weather_Start/actions/runs/49060123794
 Live Explorer visual test: not performed
