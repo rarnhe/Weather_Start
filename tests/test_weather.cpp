@@ -1,4 +1,5 @@
 #include "../src/ui/watcher/weather_state.h"
+#include "../src/ui/watcher/gap_stability.h"
 #include "../src/ui/mosaic/columns.h"
 #include "../src/ui/normal/marquee.h"
 #include <iostream>
@@ -8,6 +9,22 @@
 int main(int argc, char** argv) {
     using namespace layout;
     const std::string_view scenario=argc==2?argv[1]:"";
+    if (scenario=="gap-stability") {
+        GapStability gate;
+        auto now=GapClock::now();
+        GapReading r{{10,4,136,40},{515.5,4,48,40},0,0,48,515.5,369.5,1};
+        if (gate.observe(r,now) || gate.samples()!=1 || expansionWidth(r)!=513) return 40;
+        for (int i=1;i<=4;++i) if (gate.observe(r,now+std::chrono::milliseconds(i*50))) return 41;
+        auto moving=r;moving.start.x+=20;moving.proposedWidth+=20;moving.gap+=20;
+        if (gate.observe(moving,now+std::chrono::milliseconds(225)) || gate.samples()!=1) return 42;
+        now+=std::chrono::milliseconds(250);
+        for (int i=0;i<3;++i) if (gate.observe(r,now+std::chrono::milliseconds(i*250))) return 43;
+        if (!gate.observe(r,now+std::chrono::milliseconds(750)) || gate.samples()!=4) return 44;
+        auto drift=r;drift.start.x+=0.6;drift.proposedWidth+=0.6;drift.gap+=0.6;
+        if (gate.observe(drift,now+std::chrono::milliseconds(800)) || gate.samples()!=1) return 45;
+        if (gate.observe({},now+std::chrono::seconds(1)) || gate.samples()) return 46;
+        return 0;
+    }
     if (scenario=="gap") {
         auto gap=clearGap({0,4,136,40},{240,4,48,40},{0,0,136,48},{0,0,320,48});
         if (!gap || gap->x!=136 || gap->width!=104 || gap->height!=48) return 20;

@@ -1,5 +1,5 @@
 #pragma once
-#include "layout_policy.h"
+#include "gap_stability.h"
 #undef GetCurrentTime
 #include <winrt/Windows.UI.Xaml.Controls.h>
 #include <winrt/Windows.UI.Xaml.Media.h>
@@ -60,7 +60,8 @@ inline void findStart(DependencyObject const& n,UIElement const& root,layout::Bo
         const auto b=bounds(e,root);
         if (layout::validSize(b.width,b.height) && b.y<weather.y+weather.height &&
             b.y+b.height>weather.y) {
-            const double d=std::abs(b.x-weather.x-weather.width);
+            const double d=b.x-weather.x-weather.width;
+            if (d<=0) return;
             if (d<distance) { best=e; distance=d; }
         }
         return;
@@ -101,15 +102,18 @@ class GapSensor {
     const wchar_t* reason=L"not sampled";
     const wchar_t* observation=L"StartButton not sampled";
     double requested=0, measured=0;
+    unsigned revision=0;
+    std::optional<layout::GapReading> reading;
 public:
-    void reset() { start={}; root={}; retry={}; requested=measured=0; observation=L"StartButton not sampled"; }
-    void rediscover() { start={}; retry={}; }
+    void reset() { start={}; root={}; retry={}; requested=measured=0; reading.reset(); ++revision; observation=L"StartButton not sampled"; }
+    void rediscover() { start={}; retry={}; reading.reset(); ++revision; }
+    auto const& measurement() const { return reading; }
     const wchar_t* status() const { return reason; }
     const wchar_t* observationStatus() const { return observation; }
     double requestedWidth() const { return requested; } // diagnostic only
     double measuredGap() const { return measured; }
     void observe(Grid const& weather,FrameworkElement const& button,UIElement rootHint=nullptr,Panel panel=nullptr) {
-        requested=measured=0;
+        requested=measured=0; reading.reset();
         observation=L"StartButton unavailable";
         if (!weather || !button || !visible(weather)) return;
         if (!panel) panel=parent(weather).try_as<Panel>();
@@ -131,10 +135,13 @@ public:
             findStart(visualRoot,rootUi,bounds(weather,rootUi),edge,distance,budget);
             if (edge) start=winrt::make_weak(edge);
         }
-        if (!edge) return;
+        if (!edge || !rootUi) return;
         auto plan=layout::panelPlan(bounds(weather,panel),bounds(edge,panel),bounds(button,panel));
         if (!plan) { observation=L"no clear StartButton gap"; return; }
         requested=plan->width; measured=plan->gap;
+        const auto p=bounds(panel,rootUi);
+        reading=layout::GapReading{bounds(weather,rootUi),bounds(edge,rootUi),p.x,p.y,p.height,requested,measured,revision};
+        if (!reading->valid()) reading.reset();
         observation=L"StartButton gap measured (read-only)";
     }
     // Existing richer renderers may use the original button's actual space.

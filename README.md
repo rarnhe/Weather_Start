@@ -73,12 +73,14 @@ GitHub Actions 分别测试 GCC 和 MSVC 的模块化及整合模式；模块化
 
 ## 6. 实时显示区域与两种模式
 
-P0：恢复 main 的原生 TextBlock 创建、自然测量及 TranslateTransform 定位。非空 WST1 单行消息使用 native_peer.h，直接作为 ContentGrid 同级控件；不依赖 Canvas、StartButton 或 RootPanel.Width。watcher 只读测量 StartButton 间距及建议宽度（日志 Weather watcher），不写任何原生宽度属性。P1：双行模式的 TextBlock（每行两份用于循环滚动）和点阵 Image 均直接挂载为 ContentGrid 同级原生控件，不再使用 Canvas。复用 P0 的自然测量和 TranslateTransform 定位，只裁剪自身控件，不修改原生父容器；以外层 Button 的实际剩余空间为边界。模式切换、模板重建及卸载只移除自身控件。P2 才重新考虑扩展宽度。真实 Explorer 的 P1 视觉效果仍需本地验证。
+P0：恢复 main 的原生 TextBlock 创建、自然测量及 TranslateTransform 定位。非空 WST1 单行消息使用 native_peer.h，直接作为 ContentGrid 同级控件；不依赖 Canvas、StartButton 或 RootPanel.Width。watcher 的 GapSensor 只读测量 StartButton 间距及建议宽度（日志 Weather watcher）；独立 P2 WidthExpansion 管理可恢复的 RootPanel.Width。P1：双行模式的 TextBlock（每行两份用于循环滚动）和点阵 Image 均直接挂载为 ContentGrid 同级原生控件，不再使用 Canvas。复用 P0 的自然测量和 TranslateTransform 定位，只裁剪自身控件，不修改原生父容器；以外层 Button 的实际剩余空间为边界。模式切换、模板重建及卸载只移除自身控件。P2 在稳定测量后尝试扩展 RootPanel.Width，失败自动恢复 P1.1。真实 Explorer 的 P1 视觉效果仍需本地验证。
 
     Weather_Start.exe "Title" "Message"
     Weather_Start.exe "你好 Windows"
 
 P1.1：Normal、Mosaic 从 ContentGrid 右边缘再留 6 DIP，显示宽度同步扣除该间距；P0 保持原 2～6 DIP 自适应间距。Watcher 原始 StartButton 测量值不变。
+
+P2：非空 Normal/Mosaic 才尝试扩展 ExperienceToggleButtonRootPanel.Width。以同一 XAML 根坐标记录天气、StartButton 与 panel 原点，每帧检查变化，250ms 计一次样本，连续 4 次在 0.5 DIP 内才写入宽度。目标为 StartButton 左边缘在 panel 中的坐标减 2 DIP 安全间距并向下取整；不改外层 Button、天气 Grid 或 StartButton。最多等待 1 秒确认 ActualWidth，若几何移动、宽度受限、系统接管或目标消失则恢复原 Width（包括 UnsetValue），不覆盖绑定或外部修改。失败的同一几何不重复尝试；几何变化后重新稳定测量。空白、WST1、模板重建及卸载恢复原宽度。扩展显示区域受实际 panel 宽度、实时 StartButton 和祖先显式裁剪限制；未确认时暂时隐藏，失败回退原 Button 区域。日志 Weather width 记录样本数、状态及实际申请宽度。真实 Explorer 私有布局是否接受扩展仍需视觉验证。
 
 普通模式从天气卡片可见 TextBlock 分别采样上、下行的字体、字号、字重、颜色，缺失时按主题使用主/次文字回退。每行独立测量，超宽才以 24 DIP/s 循环滚动，短文字静止。WST2 Normal 仅一个非空字段时，空行不占高度，非空行垂直居中并沿用对应主/副标题字体和颜色；两个非空字段保持双行。所有空白状态移除自己的显示控件，不影响接收端或 Watcher。非空 WST1 单行仍使用 P0 原生 TextBlock，不启用跑马灯。
 

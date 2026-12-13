@@ -59,6 +59,7 @@ $headers = @(
     'ui/display.h',
     'ui/native_peer.h',
     'ui/watcher/discovery.h',
+    'ui/watcher/width_expansion.h',
     'unload/cleanup_request.h',
     'unload/cleanup_runtime.h'
 )

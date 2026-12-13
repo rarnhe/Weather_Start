@@ -1,6 +1,7 @@
 #include "../src/ui/display.h"
 #include "../src/ui/native_peer.h"
 #include "../src/ui/watcher/discovery.h"
+#include "../src/ui/watcher/width_expansion.h"
 #include <winrt/Windows.UI.Xaml.Hosting.h>
 #include <windows.ui.xaml.hosting.desktopwindowxamlsource.h>
 #include <iostream>
@@ -213,6 +214,73 @@ int testNativeRich() {
     if (native_peer::position(baseline.text(),f.panel,f.weather,f.button)!=native_peer::Placement::visible) return 101;
     baseline.remove(); return 0;
 }
+int testWidthExpansion() {
+    Fixture f;
+    watcher::GapSensor sensor;
+    watcher::WidthExpansion expansion;
+    display::Screen screen;
+    auto now=layout::GapClock::now();
+    auto step=[&](bool enabled=true) {
+        sensor.observe(f.weather,f.button,f.root,f.panel);
+        expansion.update(f.panel,sensor.measurement(),enabled,now);
+        now+=std::chrono::milliseconds(250);
+    };
+    for (int i=0;i<3;++i) {step();if (f.panel.Width()!=136) return 110;}
+    step();
+    if (f.panel.Width()!=270 || expansion.expanded()) return 111;
+    f.layoutAt(320);step();
+    if (!expansion.expanded() || std::abs(f.panel.ActualWidth()-270)>0.5) return 112;
+    auto region=expansion.region(sensor,f.weather,f.button,f.panel);
+    if (!region || std::abs(region->area.width-128)>0.5) return 113;
+    weather_ipc::Display value{weather_ipc::Mode::normal,L"CPU",L"25%"};
+    screen.draw(*region,f.weather,value,0);f.layoutAt(320);
+    if (!screen.draw(*region,f.weather,value,0)) return 114;
+    // A shrinking gap rolls back before any further expanded frame.
+    f.start.Width(80);f.layoutAt(320);step();
+    if (f.panel.Width()!=136 || expansion.expanded() ||
+        expansion.region(sensor,f.weather,f.button,f.panel)) return 115;
+    f.layoutAt(320);
+    for (int i=0;i<4;++i) step();
+    if (f.panel.Width()!=238) return 116;
+    f.layoutAt(320);step();
+    if (!expansion.expanded()) return 117;
+    screen.remove();step(false);f.layoutAt(320);
+    if (f.panel.Width()!=136 || expansion.expanded()) return 118;
+    // MaxWidth restriction must not be overridden.
+    f.panel.MaxWidth(136);
+    for (int i=0;i<5;++i) step();
+    if (f.panel.Width()!=136 || expansion.expanded()) return 119;
+    auto fallback=expansion.region(sensor,f.weather,f.button,f.panel);
+    if (!fallback || fallback->area.width<=0) return 120;
+    expansion.reset();f.panel.MaxWidth(1000);
+    // Local unset and explicit values are restored; external writes win.
+    watcher::PanelWidth width;
+    f.panel.ClearValue(FrameworkElement::WidthProperty());f.layoutAt(320);
+    if (!width.apply(f.panel,300)) return 121;
+    width.restore();
+    if (f.panel.ReadLocalValue(FrameworkElement::WidthProperty())!=DependencyProperty::UnsetValue()) return 122;
+    f.panel.Width(136);f.layoutAt(320);
+    if (!width.apply(f.panel,238)) return 123;
+    f.panel.Width(150);width.restore();
+    if (f.panel.Width()!=150) return 124;
+    f.panel.Width(136);f.layoutAt(320);
+    Data::Binding binding;binding.Source(winrt::box_value(136.0));
+    f.panel.SetBinding(FrameworkElement::WidthProperty(),binding);
+    if (width.apply(f.panel,238) || !f.panel.GetBindingExpression(FrameworkElement::WidthProperty())) return 125;
+    f.panel.ClearValue(FrameworkElement::WidthProperty());f.panel.Width(136);
+    // An unconfirmed width times out and cannot retry unchanged geometry.
+    expansion.reset();f.layoutAt(320);
+    for (int i=0;i<4;++i) step();
+    if (f.panel.Width()!=238) return 126;
+    // No layout pass: ActualWidth remains at the original value.
+    for (int i=0;i<5;++i) step();
+    if (f.panel.Width()!=136 || expansion.expanded()) return 127;
+    f.layoutAt(320);
+    for (int i=0;i<8;++i) step();
+    if (f.panel.Width()!=136) return 128;
+    expansion.reset();
+    return 0;
+}
 int testReadOnlyWatcher() {
     Fixture f;
     watcher::GapSensor sensor;
@@ -386,7 +454,7 @@ int main(int argc,char** argv) {
     try {
         auto manager=Hosting::WindowsXamlManager::InitializeForCurrentThread();
         const std::string_view scenario=argc==2?argv[1]:"collection";
-        const int result=scenario=="native-rich"?testNativeRich():scenario=="discovery"?testDiscovery():scenario=="raster"?testRaster():scenario=="peer-fallback"?testPeerFallback():scenario=="read-only"?testReadOnlyWatcher():scenario=="native-baseline"?testNativeBaseline():exercise(scenario);
+        const int result=scenario=="width-expansion"?testWidthExpansion():scenario=="native-rich"?testNativeRich():scenario=="discovery"?testDiscovery():scenario=="raster"?testRaster():scenario=="peer-fallback"?testPeerFallback():scenario=="read-only"?testReadOnlyWatcher():scenario=="native-baseline"?testNativeBaseline():exercise(scenario);
         if (result) std::cerr<<"Weather display assertion "<<result<<" failed\n";
         manager.Close(); return result;
     } catch (winrt::hresult_error const& e) {
