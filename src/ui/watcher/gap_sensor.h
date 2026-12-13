@@ -5,6 +5,8 @@
 #include <winrt/Windows.UI.Xaml.Media.h>
 #include <winrt/Windows.Foundation.Collections.h>
 #include <chrono>
+#include <string>
+#include <vector>
 #include <winrt/Windows.UI.Xaml.Automation.h>
 
 namespace watcher {
@@ -67,9 +69,6 @@ inline void findStart(DependencyObject const& n,UIElement const& root,layout::Bo
     }
     children(n,[&](auto const& child) { if (budget) findStart(child,root,weather,best,distance,budget,depth+1); });
 }
-// Restrict the left edge search to the taskbar's application repeater
-// when available. Its direct children include newly realized app buttons,
-// even when their private class names change across Windows builds.
 inline bool containsNode(DependencyObject const& tree,DependencyObject const& target,
                          unsigned& budget,unsigned depth=0) {
     if (!tree || !target || !budget || depth>80) return false;
@@ -85,16 +84,46 @@ inline bool containsNode(DependencyObject const& tree,DependencyObject const& ta
     return containsNode(tree,target,budget);
 }
 inline bool trayIdentity(std::wstring_view name,std::wstring_view type) {
-    return type.starts_with(L"SystemTray.") || name.starts_with(L"SystemTray") ||
-        name.starts_with(L"NotificationArea") || name==L"TrayFrame" || name==L"TrayIcon";
+    return type.starts_with(L"SystemTray.") || type.starts_with(L"Tray.") ||
+        name.starts_with(L"SystemTray") || name.starts_with(L"NotificationArea") ||
+        name==L"TrayFrame" || name==L"TrayIcon" || name==L"TrayRoot" ||
+        name==L"SystemTrayFrame" || name==L"NotificationCenterButton";
 }
-inline bool taskIconIdentity(std::wstring_view name,std::wstring_view type) {
-    return type==L"Taskbar.TaskListButton" || type==L"Taskbar.TaskListLabeledButton" ||
-        type==L"Taskbar.TaskViewButton" || type==L"Taskbar.SearchBoxButton" ||
-        type==L"Taskbar.SearchButton" || type==L"Taskbar.ExperienceToggleButton" ||
-        type==L"Taskbar.OverflowButton" || name==L"TaskListButton" ||
-        name==L"TaskListLabeledButton" || name==L"TaskViewButton" ||
-        name==L"SearchBoxButton" || name==L"SearchButton" || name==L"OverflowButton";
+inline bool taskIconIdentity(std::wstring_view name,std::wstring_view type,std::wstring_view id={}) {
+    auto known=[](std::wstring_view v) {
+        return v==L"TaskListButton" || v==L"TaskListLabeledButton" ||
+            v==L"TaskViewButton" || v==L"SearchBoxButton" || v==L"SearchButton" ||
+            v==L"ExperienceToggleButton" || v==L"OverflowButton" ||
+            v==L"TaskbarOverflowButton" || v==L"CopilotButton";
+    };
+    if (known(name) || known(id)) return true;
+    if (!type.starts_with(L"Taskbar.")) return false;
+    auto shortType=type.substr(8);
+    return known(shortType) || shortType==L"TaskListButtonBase" ||
+        shortType==L"TaskListLabeledButtonBase";
+}
+inline std::wstring describeBox(layout::Box b) {
+    return L"("+std::to_wstring(b.x)+L","+std::to_wstring(b.y)+L","+
+        std::to_wstring(b.width)+L","+std::to_wstring(b.height)+L")";
+}
+inline std::wstring describeElement(FrameworkElement const& e,UIElement const& root) {
+    if (!e) return L"none";
+    return std::wstring(winrt::get_class_name(e).c_str())+L"/"+std::wstring(e.Name().c_str())+
+        L" "+describeBox(bounds(e,root));
+}
+// The outer button can include transparent layout padding. Prefer the actual
+// weather background, then its native RootPanel; never infer from widths.
+inline FrameworkElement leftWeatherEdge(Grid const& weather,Panel const& panel) {
+    if (panel) {
+        for (auto const& child:panel.Children())
+            if (auto e=child.try_as<FrameworkElement>();e && e.Name()==L"BackgroundElement" &&
+                visible(e) && layout::validSize(e.ActualWidth(),e.ActualHeight())) {
+                const auto b=bounds(e,panel),w=bounds(weather,panel);
+                if (layout::fits(w,b)) return e;
+            }
+        if (visible(panel) && layout::validSize(panel.ActualWidth(),panel.ActualHeight())) return panel;
+    }
+    return weather;
 }
 inline FrameworkElement findRepeater(DependencyObject const& n,FrameworkElement const& start,
                                      unsigned& budget,unsigned depth=0) {
@@ -106,51 +135,63 @@ inline FrameworkElement findRepeater(DependencyObject const& n,FrameworkElement 
     children(n,[&](auto const& c){if (!result && budget) result=findRepeater(c,start,budget,depth+1);});
     return result;
 }
-inline void considerTaskEdge(FrameworkElement const& e,UIElement const& root,layout::Box band,
-                             FrameworkElement& best,double& right) {
-    if (!e || !visible(e)) return;
-    const auto b=bounds(e,root);
-    if (!layout::validSize(b.width,b.height) || !std::isfinite(b.x) || !std::isfinite(b.y) ||
-        b.y>=band.y+band.height || b.y+b.height<=band.y) return;
-    if (b.x+b.width>right) {right=b.x+b.width;best=e;}
-}
-inline void scanTaskIcons(DependencyObject const& n,UIElement const& root,FrameworkElement const& weather,
-                          layout::Box band,FrameworkElement& best,double& right,unsigned& budget,unsigned depth=0) {
-    if (!n || n==weather || !budget || depth>80) return;
-    --budget;
-    if (auto e=n.try_as<FrameworkElement>()) {
-        const auto name=e.Name();const auto type=winrt::get_class_name(e);
-        if (!visible(e) || trayIdentity(name,type)) return;
-        if (taskIconIdentity(name,type)) {
-            considerTaskEdge(e,root,band,best,right);return;
+struct EdgeScan {
+    FrameworkElement best{nullptr};
+    double right=-1e100;
+    unsigned recognized=0,visited=0,logged=0;
+    std::wstring* trace=nullptr;
+    void note(FrameworkElement const& e,UIElement const& root,wchar_t const* status) {
+        if (trace && logged<48) {
+            ++logged;*trace+=L" | "+std::wstring(status)+L" "+describeElement(e,root);
         }
     }
-    children(n,[&](auto const& c){if (budget) scanTaskIcons(c,root,weather,band,best,right,budget,depth+1);});
+    void consider(FrameworkElement const& e,UIElement const& root,layout::Box band) {
+        const auto b=bounds(e,root);
+        if (!layout::validSize(b.width,b.height) || !std::isfinite(b.x) || !std::isfinite(b.y) ||
+            b.y>=band.y+band.height || b.y+b.height<=band.y) {note(e,root,L"unmeasured");return;}
+        ++recognized;note(e,root,L"button");
+        // Do not ignore a recognized overlapping button: it must block the gap.
+        if (b.x+b.width>right) {right=b.x+b.width;best=e;}
+    }
+};
+inline void scanTaskIcons(DependencyObject const& n,UIElement const& root,FrameworkElement const& weather,
+                          layout::Box band,EdgeScan& scan,unsigned& budget,unsigned depth=0) {
+    if (!n || !budget || depth>80) return;
+    --budget;++scan.visited;
+    if (auto e=n.try_as<FrameworkElement>()) {
+        const auto name=e.Name();const auto type=winrt::get_class_name(e);
+        if (n==weather || name==L"WeatherStartGapOverlay" ||
+            type==L"Taskbar.AugmentedEntryPointButton" || trayIdentity(name,type)) {
+            scan.note(e,root,L"excluded subtree");return;
+        }
+        if (!visible(e)) return;
+        if (taskIconIdentity(name,type,Automation::AutomationProperties::GetAutomationId(e))) {
+            scan.consider(e,root,band);return;
+        }
+        // Unknown containers are never themselves a task icon. Descend
+        // through wrappers to find the actual buttons, including nested lists.
+        if (depth<=3) scan.note(e,root,L"container");
+    }
+    children(n,[&](auto const& c){if (budget) scanTaskIcons(c,root,weather,band,scan,budget,depth+1);});
 }
 inline FrameworkElement lastTaskIcon(UIElement const& root,FrameworkElement const& start,
-                                     FrameworkElement const& weather) {
+                                     FrameworkElement const& weather,std::wstring* trace=nullptr) {
     const auto band=bounds(weather,root);
     unsigned budget=4096;
     auto repeater=findRepeater(root,start,budget);
-    FrameworkElement best{nullptr};double right=-1e100;
-    if (repeater) {
-        // Exclude the weather branch and system tray. Unknown realized
-        // repeater children are conservatively treated as occupied space.
-        considerTaskEdge(start,root,band,best,right);
-        children(repeater,[&](DependencyObject const& child) {
-            if (auto e=child.try_as<FrameworkElement>();e &&
-                e.Name()!=L"WeatherStartGapOverlay" &&
-                !trayIdentity(e.Name(),winrt::get_class_name(e)) && !containsNode(e,weather))
-                considerTaskEdge(e,root,band,best,right);
-        });
-    } else {
-        // Without a verified application repeater, require a recognized
-        // task icon; Start alone cannot prove that the app area is empty.
-        budget=4096;scanTaskIcons(root,root,weather,band,best,right,budget);
-        if (!budget || !best) return nullptr;
-        considerTaskEdge(start,root,band,best,right);
-    }
-    return best;
+    EdgeScan scan;scan.trace=trace;
+    // Scan the complete root, not just direct repeater children: app
+    // buttons may live in a sibling or nested repeater on another build.
+    budget=4096;
+    scanTaskIcons(root,root,weather,band,scan,budget);
+    if (trace) *trace=L"repeater="+describeElement(repeater,root)+
+        L" visited="+std::to_wstring(scan.visited)+L" buttons="+std::to_wstring(scan.recognized)+
+        L" truncated="+std::to_wstring(!budget)+*trace;
+    if (!budget || !scan.best) return nullptr;
+    // A known app/utility button must be present before trusting the edge.
+    // Start may be the rightmost only if the recognized buttons lie before it.
+    scan.consider(start,root,band);
+    return scan.best;
 }
 struct Region {
     Panel host{nullptr};
@@ -190,10 +231,13 @@ class GapSensor {
     double requested=0, measured=0;
     unsigned revision=0;
     std::optional<layout::GapReading> reading;
+    std::chrono::steady_clock::time_point nextTrace{};
+    std::wstring trace;
 public:
-    void reset() { start={}; edge={}; root={}; side=layout::GapSide::rightOfWeather; retry={}; requested=measured=0; reading.reset(); ++revision; observation=L"StartButton not sampled"; }
+    void reset() { start={}; edge={}; root={}; side=layout::GapSide::rightOfWeather; retry={}; requested=measured=0; reading.reset(); nextTrace={}; trace.clear(); ++revision; observation=L"StartButton not sampled"; }
     void rediscover() { start={}; edge={}; retry={}; reading.reset(); ++revision; }
     auto const& measurement() const { return reading; }
+    std::wstring takeTrace() { auto result=std::move(trace);trace.clear();return result; }
     FrameworkElement startElement() const {return start.get();}
     FrameworkElement edgeElement() const {return edge.get();}
     layout::GapSide gapSide() const {return side;}
@@ -235,9 +279,23 @@ public:
             !layout::validSize(band.width,band.height)) return;
         const auto nextSide=startBox.x+startBox.width/2<w.x+w.width/2?
             layout::GapSide::leftOfWeather:layout::GapSide::rightOfWeather;
-        if (side!=nextSide) {side=nextSide;++revision;}
+        if (side!=nextSide) {side=nextSide;++revision;nextTrace={};}
         auto boundary=edge;
-        if (side==layout::GapSide::leftOfWeather) boundary=lastTaskIcon(rootUi,edge,button);
+        FrameworkElement weatherEdge=button;
+        if (side==layout::GapSide::leftOfWeather) {
+            weatherEdge=leftWeatherEdge(weather,panel);
+            std::wstring candidates;
+            const bool diagnose=now>=nextTrace;
+            boundary=lastTaskIcon(rootUi,edge,button,diagnose?&candidates:nullptr);
+            if (diagnose) {
+                nextTrace=now+std::chrono::seconds(2);
+                trace=L"root="+describeElement(rootUi.try_as<FrameworkElement>(),rootUi)+
+                    L" start="+describeElement(edge,rootUi)+L" button="+describeBox(band)+
+                    L" panel="+describeElement(panel,rootUi)+L" content="+describeBox(w)+
+                    L" weatherEdge="+describeElement(weatherEdge,rootUi)+
+                    L" selected="+describeElement(boundary,rootUi)+L" "+candidates;
+            }
+        }
         if (this->edge.get()!=boundary) ++revision;
         this->edge=boundary?winrt::make_weak(boundary):winrt::weak_ref<FrameworkElement>{};
         if (!boundary) {observation=L"last task icon unavailable";return;}
@@ -246,10 +304,13 @@ public:
         if (side==layout::GapSide::leftOfWeather) {
             // Re-scan on every observation: app additions, removals and
             // resizing must invalidate the stable gap before another frame.
-            auto gap=layout::panelPlan(boundaryBox,band,band);
-            if (!gap) {observation=L"no clear last task icon gap";return;}
-            requested=measured=band.x-boundaryBox.x-boundaryBox.width;
-            reading=layout::GapReading{band,boundaryBox,p.x,p.y,p.height,requested,measured,revision,side};
+            auto left=bounds(weatherEdge,rootUi);
+            measured=left.x-boundaryBox.x-boundaryBox.width;
+            if (!layout::validSize(left.width,left.height) || !std::isfinite(measured) ||
+                measured<=0 || left.y>=boundaryBox.y+boundaryBox.height ||
+                boundaryBox.y>=left.y+left.height) {observation=L"no clear last task icon gap";return;}
+            requested=measured;
+            reading=layout::GapReading{left,boundaryBox,p.x,p.y,p.height,requested,measured,revision,side};
             observation=L"last task icon gap measured (read-only)";
         } else {
             auto plan=layout::panelPlan(bounds(weather,panel),bounds(boundary,panel),bounds(button,panel));

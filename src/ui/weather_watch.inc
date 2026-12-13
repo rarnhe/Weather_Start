@@ -93,7 +93,7 @@ private:
     std::wstring lastExpansion;
     display::Screen screen;
     native_peer::Attachment baseline;
-    std::wstring lastObservation;
+    std::wstring lastObservation,lastEdgeTrace,lastHostTrace;
     std::chrono::steady_clock::time_point nextSample{},lastFrame{},retryAfter{};
     layout::Stability stability;
     std::optional<bool> lastVisible;
@@ -157,7 +157,7 @@ private:
             (std::min)(0.25,std::chrono::duration<double>(now-lastFrame).count()) : 0;
         lastFrame=now;
         const auto value=owner->display();
-        if (!lastContent || *lastContent!=value) { lastContent=value; }
+        if (!lastContent || *lastContent!=value) { lastContent=value; lastDisplayStatus.clear();lastObservation.clear();lastExpansion.clear(); }
         // Observe before expansion; failures are advisory and restore P1.1.
         try {
             sensor.observe(parts.grid,target,nullptr,parts.panel);
@@ -167,6 +167,9 @@ private:
                 std::to_wstring(std::round(sensor.requestedWidth()*2)/2);
             if (auto edge=sensor.edgeElement()) observation+=L" edgeClass="+std::wstring(winrt::get_class_name(edge).c_str())+
                 L" edgeName="+std::wstring(edge.Name().c_str());
+            if (auto trace=sensor.takeTrace();!trace.empty() && trace!=lastEdgeTrace) {
+                lastEdgeTrace=trace;Log(L"Weather left geometry: "+trace);
+            }
             if (lastObservation!=observation) { lastObservation=observation; Log(L"Weather watcher: "+observation); }
             if (value.empty() || value.mode==weather_ipc::Mode::nativeText) expansion.reset();
         } catch (...) {
@@ -200,6 +203,9 @@ private:
             std::optional<watcher::Region> region;
             try { region=expansion.sample(sensor,parts.grid,target,parts.panel,now); }
             catch (...) { expansion.reset(); LogException(L"Weather shared Grid overlay"); }
+            if (auto trace=expansion.takeTrace();!trace.empty() && trace!=lastHostTrace) {
+                lastHostTrace=trace;Log(L"Weather left host: "+trace);
+            }
             if (!region) region=watcher::originalRegion(sensor,parts.grid,target,parts.panel);
             if (region) {
                 shown=screen.draw(*region,parts.grid,value,dt);

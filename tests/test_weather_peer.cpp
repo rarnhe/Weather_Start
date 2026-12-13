@@ -290,24 +290,30 @@ int testGapOverlay() {
 }
 int testLeftTaskGap() {
     Fixture f;
-    // Use the actual repeater name and direct children, including an unknown
-    // future app-button class, and a tray to the right of weather.
+    // Nested app list, full-width layout placeholder and nested tray:
+    // none of these containers may be mistaken for the last app.
     Grid repeater;repeater.Name(L"TaskbarFrameRepeater");
     f.root.Children().Clear();f.root.Children().Append(repeater);
     f.start.HorizontalAlignment(HorizontalAlignment::Left);
     repeater.Children().Append(f.start);
-    Grid app1,app2,tray;
-    app1.Name(L"TaskListButton");app2.Name(L"FutureAppButton");
+    Grid app1,app2,tray,appList,placeholder,inner,trap;
+    app1.Name(L"TaskListButton");app2.Name(L"TaskListLabeledButton");
+    placeholder.Name(L"FullWidthPlaceholder");
+    repeater.Children().Append(placeholder);repeater.Children().Append(appList);
+    appList.Children().Append(inner);
     tray.Name(L"SystemTrayFrame");
     for (auto const& app:{app1,app2}) {
         app.Width(40);app.Height(40);app.HorizontalAlignment(HorizontalAlignment::Left);
-        repeater.Children().Append(app);
+        inner.Children().Append(app);
     }
     app1.Margin({48,0,0,0});app2.Margin({88,0,0,0});
-    f.button.Width(136);f.button.HorizontalAlignment(HorizontalAlignment::Left);
-    f.button.Margin({240,0,0,0});repeater.Children().Append(f.button);
+    // Outer button includes 80 DIP of transparent leading padding.
+    f.button.Width(216);f.button.HorizontalAlignment(HorizontalAlignment::Left);
+    f.panel.HorizontalAlignment(HorizontalAlignment::Right);
+    f.button.Margin({160,0,0,0});repeater.Children().Append(f.button);
     tray.Width(24);tray.Height(40);tray.HorizontalAlignment(HorizontalAlignment::Right);
-    f.root.Children().Append(tray);
+    trap.Name(L"TaskListButton");trap.Width(24);trap.Height(40);tray.Children().Append(trap);
+    repeater.Children().Append(tray);
     f.layoutAt(400);
     watcher::GapSensor sensor;watcher::GapOverlay overlay;display::Screen screen;
     auto now=layout::GapClock::now();
@@ -340,7 +346,7 @@ int testLeftTaskGap() {
     // Newly added icon immediately invalidates the current gap.
     Grid app3;app3.Name(L"TaskListLabeledButton");app3.Width(40);app3.Height(40);
     app3.HorizontalAlignment(HorizontalAlignment::Left);app3.Margin({128,0,0,0});
-    repeater.Children().Append(app3);f.layoutAt(400);
+    inner.Children().Append(app3);f.layoutAt(400);
     if (step() || overlay.element() || sensor.edgeElement()!=app3) return 137;
     for (int i=0;i<3;++i) step();f.layoutAt(400);region=step();
     if (!region || std::abs(region->area.x-170)>0.5 || std::abs(region->area.width-64)>0.5) return 138;
@@ -352,6 +358,7 @@ int testLeftTaskGap() {
     app2.Width(40);f.layoutAt(400);
     // Switch back to center alignment without restarting the watcher.
     f.button.Margin({0,0,0,0});f.button.Width(216);
+    f.panel.HorizontalAlignment(HorizontalAlignment::Left);
     f.start.HorizontalAlignment(HorizontalAlignment::Right);
     app1.Visibility(Visibility::Collapsed);app2.Visibility(Visibility::Collapsed);
     f.layoutAt(400);
@@ -359,8 +366,8 @@ int testLeftTaskGap() {
     for (int i=0;i<3;++i) step();f.layoutAt(400);region=step();
     if (!region || std::abs(region->area.x-142)>0.5 || std::abs(region->area.width-208)>0.5) return 142;
     screen.remove();overlay.reset();
-    if (f.button.Width()!=216 || f.panel.Width()!=136 || f.root.Children().Size()!=2 ||
-        repeater.Children().Size()!=5 || tray.Width()!=24) return 143;
+    if (f.button.Width()!=216 || f.panel.Width()!=136 || f.root.Children().Size()!=1 ||
+        repeater.Children().Size()!=5 || inner.Children().Size()!=3 || tray.Width()!=24) return 143;
     return 0;
 }
 int testReadOnlyWatcher() {

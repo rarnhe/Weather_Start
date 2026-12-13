@@ -82,7 +82,7 @@ P1.1：Normal、Mosaic 从 ContentGrid 右边缘再留 6 DIP，显示宽度同�
 
 P2：非空 Normal/Mosaic 才启用共享 Grid 显示层。以同一 XAML 根坐标记录天气、StartButton 与 panel 原点，每帧检查变化，250ms 计一次样本，连续 4 次在 0.5 DIP 内才启用。原生 RootPanel.Width 扩展方案在真实 Explorer 中未产生预期效果，现已删除。寻找同时包含天气 Button 与 StartButton 的最近上层 Grid（例如 RootGrid），在其中挂载不参与子控件尺寸测量、不可命中测试的自有 Canvas，跨越已有 Grid 行列；不修改任何系统控件宽度、裁剪、行列定义或输入行为。以 Canvas 实际坐标实时计算天气右侧 6 DIP 至 StartButton 左侧 2 DIP 的区域，限制于 Canvas 实际边界及其祖先裁剪；复用原有 TextBlock/Image 渲染器。间距变化或目标消失立即移除扩展层，稳定后重建；无法获得更宽区域时回退 P1.1。清空、WST1、模板重建、卸载移除自有控件。日志 Weather gap overlay 记录稳定样本、原 panel 实际宽度、挂载 Grid 及 Canvas 宽度；Weather display 记录 mount=sharedGrid 或 weatherPanel 及实际显示区域。真实 Explorer 视觉效果仍需验证。
 
-任务栏对齐自适应：StartButton 位于天气右侧时沿用原居中布局；位于天气左侧时，优先枚举 TaskbarFrameRepeater 的实际可见子项，排除天气分支及系统托盘，选择最右侧图标的右边缘。无已确认 repeater 时仅使用已知任务栏图标类型/名称；无法识别则不猜测间距。左侧布局显示范围为最后图标右侧 2 DIP 至天气外层 Button 左侧 6 DIP（不覆盖天气点击区域）。每次观察重新选择最后图标，新增、删除、移动及对齐切换重新稳定采样；左侧间距不足时隐藏，不回退到天气右侧托盘区域。日志 side=leftOfWeather/rightOfWeather 及 edgeClass/edgeName 可确认方向与边界。Normal/Mosaic 渲染及滚动算法不变，WST1 保持 P0 兼容路径。
+任务栏对齐自适应：StartButton 位于天气右侧时沿用原居中布局；位于天气左侧时，递归扫描同一 XAML 根中的已知任务栏按钮类名、名称或 AutomationId，不把普通布局容器当作图标，排除天气及系统托盘整个子树。未识别到有效任务按钮时不猜测间距。左侧使用实际天气背景（包围内容时）或 RootPanel 的左边缘，保留最后图标右侧 2 DIP 和天气左侧 6 DIP；外层 Button 的透明布局留白不再当作天气内容。Canvas 不参与命中测试，不改变原生点击行为。选择实际可用间距最宽的共同 Grid，包含父链不完整时的有界根扫描；居中路径不变。新增、删除、移动及对齐切换重新稳定采样，左侧失败不回退至托盘侧。Weather left geometry 输出候选、排除原因、天气各层坐标和选中边界；Weather left host 输出候选 Grid 实际可用宽度；诊断最多每两秒采集且仅变化时输出。Normal/Mosaic 渲染及滚动算法不变，WST1 保持 P0 兼容路径。
 
 普通模式从天气卡片可见 TextBlock 分别采样上、下行的字体、字号、字重、颜色，缺失时按主题使用主/次文字回退。每行独立测量，超宽才以 24 DIP/s 循环滚动，短文字静止。WST2 Normal 仅一个非空字段时，空行不占高度，非空行垂直居中并沿用对应主/副标题字体和颜色；两个非空字段保持双行。所有空白状态移除自己的显示控件，不影响接收端或 Watcher。非空 WST1 单行仍使用 P0 原生 TextBlock，不启用跑马灯。
 
