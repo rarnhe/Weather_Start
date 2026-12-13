@@ -1,4 +1,4 @@
-#include "../main.h"
+#include "../src/shared/all.h"
 #include <winrt/Windows.UI.Xaml.Hosting.h>
 #include <windows.ui.xaml.hosting.desktopwindowxamlsource.h>
 #include <iostream>

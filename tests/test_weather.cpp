@@ -1,4 +1,4 @@
-#include "../main.h"
+#include "../src/shared/all.h"
 #include <iostream>
 #include <limits>
 #include <string_view>

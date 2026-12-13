@@ -7,11 +7,20 @@ set(CMAKE_CXX_STANDARD 20)
 set(CMAKE_CXX_STANDARD_REQUIRED ON)
 set(CMAKE_MSVC_RUNTIME_LIBRARY "MultiThreaded$<$<CONFIG:Debug>:Debug>")
 include(CTest)
-add_executable(Weather_Start main.cpp main.h)
+option(WEATHER_BUILD_MODULAR "Compile directly from src instead of generated main.cpp/main.h" OFF)
+option(WEATHER_PUBLISH_BINARIES "Copy validated binaries into out/build/build_mingw" ON)
+if(WEATHER_BUILD_MODULAR)
+  set(WEATHER_LAUNCHER_SRC src/launcher/launcher.cpp)
+  set(WEATHER_XAML_SRC src/xaml/weather_xaml.cpp)
+else()
+  set(WEATHER_LAUNCHER_SRC main.cpp main.h)
+  set(WEATHER_XAML_SRC main.cpp main.h)
+endif()
+add_executable(Weather_Start ${WEATHER_LAUNCHER_SRC})
 target_compile_definitions(Weather_Start PRIVATE WEATHER_BUILD_LAUNCHER)
-add_library(WeatherXaml SHARED main.cpp main.h)
+add_library(WeatherXaml SHARED ${WEATHER_XAML_SRC})
 target_compile_definitions(WeatherXaml PRIVATE WEATHER_BUILD_DLL)
-add_executable(WeatherXamlUnload tools/unload_xaml.cpp)
+add_executable(WeatherXamlUnload src/unload/unload_xaml.cpp)
 foreach(target Weather_Start WeatherXaml WeatherXamlUnload)
   target_compile_options(${target} PRIVATE /utf-8 /EHsc /bigobj)
   set_target_properties(${target} PROPERTIES
@@ -52,12 +61,15 @@ if(BUILD_TESTING)
   set_tests_properties(cli_rejects_removed_arguments PROPERTIES TIMEOUT 30)
 endif()
 if(BUILD_TESTING)
+  add_test(NAME generated_sources_current COMMAND cmd /c "${CMAKE_SOURCE_DIR}/build_main.bat" --check)
   find_program(WEATHER_POWERSHELL NAMES pwsh powershell REQUIRED)
-  add_test(NAME security_report_self_test COMMAND "${WEATHER_POWERSHELL}" -NoProfile -File "${CMAKE_SOURCE_DIR}/tools/WeatherSecurityReport.ps1" -SelfTest)
+  add_test(NAME security_report_self_test COMMAND "${WEATHER_POWERSHELL}" -NoProfile -File "${CMAKE_SOURCE_DIR}/scripts/WeatherSecurityReport.ps1" -SelfTest)
 endif()
 
-# Always synchronize the visual-test delivery directory after a successful build.
-set(WEATHER_DELIVERY_DIR "${CMAKE_SOURCE_DIR}/delivery")
+# Historical build_mingw path for published artifacts. Compiler remains MSVC x64.
+if(WEATHER_PUBLISH_BINARIES)
+# Synchronize the visual-test output directory after a successful build.
+set(WEATHER_DELIVERY_DIR "${CMAKE_SOURCE_DIR}/out/build/build_mingw")
 add_custom_target(weather_delivery ALL
   COMMAND "${CMAKE_COMMAND}" -E make_directory "${WEATHER_DELIVERY_DIR}"
   COMMAND "${CMAKE_COMMAND}" -E copy_if_different "$<TARGET_FILE:Weather_Start>" "${WEATHER_DELIVERY_DIR}/Weather_Start.exe"
@@ -67,3 +79,4 @@ add_custom_target(weather_delivery ALL
   DEPENDS Weather_Start WeatherXaml WeatherXamlUnload
   VERBATIM
 )
+endif()

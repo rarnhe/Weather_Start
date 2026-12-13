@@ -5,5 +5,5 @@ build/
 *.pdb
 *.obj
 
-/delivery/*.log
-/delivery/XamlTree.txt
+/out/build/build_mingw/*.log
+/out/build/build_mingw/XamlTree.txt

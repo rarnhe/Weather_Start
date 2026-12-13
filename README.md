@@ -1,39 +1,81 @@
 # Weather_Start — Windows 11 原生 XAML 天气文字实验
 
-本项目仅保留原生 XAML 架构，不包含传统 Win32 跑马灯。核心源码为根目录 `main.cpp` 和 `main.h`：启动器与 DLL 由 CMake 独立构建目标选择各自入口。`tools/` 保存清理和只读诊断工具，`tests/` 保存测试源码，`delivery/` 保存可供本地视觉验证的构建产物与 SHA256 校验清单。
+本项目支持两种编译方式：**模块化源码 `src/`** 与**整合后的根目录 `main.cpp` / `main.h`**。后者是独立 C++ 源码，绝不通过 include 或链接调用 `src/`；所有业务修改优先写入 `src/`，再使用 `build_main.bat` 更新两个根文件。
 
-P0 and P1 validation: [P0](https://github.com/rarnhe/Weather_Start/actions/runs/46262924141), [P1](https://github.com/rarnhe/Weather_Start/actions/runs/46263821511). Current validation: [test_report.md](test_report.md).
+## 目录结构
 
-Open repository root in Visual Studio, choose x64-release and Build All.
-CLI (x64 Native Tools): cmake --preset x64-release; cmake --build --preset x64-release; ctest --preset x64-release.
-The default build copies Weather_Start.exe (XAML launcher), WeatherXaml.dll, WeatherXamlUnload.exe into delivery with SHA256 manifests. Close programs and restart Explorer before rebuilding if Windows locks the DLL.
-Keep Weather_Start.exe and WeatherXaml.dll together. Run Weather_Start.exe in a Windows 11 session with Widgets enabled. This experiment displays the native greeting 你好。 beside the weather card.
+```text
+Weather_Start/
+├─ src/
+│  ├─ shared/        common.h、all.h（共享常量与依赖汇总）
+│  ├─ diagnostics/   diagnostics.h、async_log.h、xaml_logging.inc
+│  ├─ ui/            layout_policy.h、weather_state.h、greeting.h、weather_watch.inc
+│  ├─ launcher/      launcher.cpp
+│  ├─ xaml/          weather_xaml.cpp、observer.inc、tap.inc
+│  └─ unload/        cleanup_request.h、cleanup_runtime.h、unload_xaml.cpp
+├─ scripts/          build_main.ps1、build_mingw.bat、WeatherSecurityReport.ps1
+├─ tests/
+├─ out/build/build_mingw/   输出二进制与 SHA256 校验
+├─ build_main.bat
+├─ main.cpp          由 src 合成的自包含实现
+├─ main.h            由 src 合成的自包含头文件
+└─ CMakeLists.txt
+```
 
-## Weather layout
+`src/xaml/weather_xaml.cpp` 是 XAML DLL 的入口翻译单元，按顺序引入各个 `.inc` 逻辑片段。这些片段故意不作为独立 C++ 翻译单元：保留了原本匿名命名空间、事件回调、COM 工厂与 thread_local 状态的关系，同时按职责放进不同目录。启动器与卸载工具则分别是独立的 `.cpp`。
 
-The UI thread samples the named root panel, content grid and measured Adaptive Cards at 250 ms intervals. Four matching samples allow one TextBlock to be appended beside the content grid. The greeting uses a 12-DIP font and a gap of 2–6 DIPs according to the available space. Only the greeting receives a render transform. It stays transparent while measuring or when the button has insufficient room to its right. Existing weather children, columns and hit testing retain their original values.
+## A：整合后的根目录双文件构建（默认）
 
-Template replacement and button reloads restart the same stability check. A live layout update moves the existing greeting as space changes. WeatherXaml.log records state changes and placement. XamlTree.txt contains a bounded weather snapshot at a stable insertion attempt. File output runs in batches.
+在 Windows MSVC x64 开发命令行中执行：
 
-## Remove the greeting
+```bat
+build_main.bat
+build_main.bat --check
+cmake -S . -B out/build/x64-release -A x64 -DBUILD_TESTING=ON
+cmake --build out/build/x64-release --config Release
+ctest --test-dir out/build/x64-release -C Release --output-on-failure
+```
 
-From the repository root, run `.\delivery\WeatherXamlUnload.exe` without arguments or double-click `delivery/WeatherXamlUnload.exe`. The launcher accepts no operational arguments; cleanup is exclusively handled by the separate tool. The command asks the active Weather_Start receiver in the current taskbar session to stop observing, cancel UI work and remove its own TextBlock. It returns success after the active dispatchers acknowledge cleanup. An absent receiver is reported separately. A timeout or incomplete cleanup returns a failure code and can be retried. Launch Weather_Start.exe again to enable the greeting.
+根目录 `CMakeLists.txt` 默认直接使用 **`main.cpp` / `main.h` 编译 Weather_Start.exe 和 WeatherXaml.dll**，独立编译 `src/unload/unload_xaml.cpp` 得到卸载工具。根目录的整合文件可以脱离 `src/` 单独构建启动器及 DLL；请保留对应的 Windows SDK、MSVC 链接设置。
 
-The loaded experiment DLL remains pinned until Explorer exits. To replace a locked DLL or clear a version predating the cleanup command, `.\delivery\WeatherXamlUnload.exe --restart-explorer` offers the original confirmed Explorer restart.
+`build_main.bat` 调用系统自带 PowerShell 将 `src/` 中相关 `.h`/`.cpp`/`.inc` 按固定依赖次序展开，输出 UTF-8 无 BOM 的 `main.cpp` / `main.h`，不会添加对 `src` 的调用或新依赖。`--check` 验证两份文件是否最新，不改写文件。只修改 `main.cpp` 或 `main.h` 会在下次生成时被覆盖。
 
-## Visual checks on Windows 11
+## B：直接构建模块化 src
 
-1. Open Widgets from the weather button, hover over it, and watch it update with the greeting displayed.
-2. Resize the available taskbar area. The greeting should only appear when the full text fits to the right of the weather.
-3. Disable and re-enable Widgets. After the card settles, check for a single greeting.
-4. Run `WeatherXamlUnload.exe` without arguments twice. Check the weather remains usable, then launch again and verify a single greeting returns.
+```bat
+cmake -S . -B out/build/x64-modular -A x64 -DBUILD_TESTING=ON -DWEATHER_BUILD_MODULAR=ON -DWEATHER_PUBLISH_BINARIES=OFF
+cmake --build out/build/x64-modular --config Release
+ctest --test-dir out/build/x64-modular -C Release --output-on-failure
+```
 
-CI exercises the native XAML objects in its own process and checks the release file hashes. The live shell appearance, custom panel arrangement and weather flyout need an interactive Windows 11 session.
+可执行 `scripts\build_mingw.bat` 一键完成生成、默认编译与 CTest。
 
-## Read-only security diagnostics
-The earlier visual baseline was f34f302b4a3f30731fd9db7b4d738ff135bc8f87. Keep Defender real-time protection enabled. From PowerShell run `./tools/WeatherSecurityReport.ps1 -Hours 2` after an attempted normal launch. If access to Defender queries is denied, run the report in an administrator PowerShell; the script never elevates itself. It writes delivery/WeatherSecurity.log (overwritten each run), including Defender status, binary hashes/signatures, product-related detections/events, and recent XAML milestones. Review paths and event messages before sharing. No protection changes, exclusions, remediation, execution of binaries, or network uploads. CI self-test uses synthetic data and does not query Defender. An empty result is not proof of no detection. Submit suspected false positives to Microsoft for review.
+**关于 MinGW：** `build_mingw` 是指定的目录和脚本名称；当前 CMake 明确要求 Windows + **MSVC x64**，并未实现 MinGW GCC 兼容性。切勿根据名称误判编译器。
 
+默认构建完成后，三个可供视觉验证的文件位于 `out/build/build_mingw/`：
 
-## Naming and cleanup semantics
+- `Weather_Start.exe`：连接 XAML 诊断端点；
+- `WeatherXaml.dll`：观察原生天气卡片并在旁边绘制“你好。”；
+- `WeatherXamlUnload.exe`：卸载文字和观察者，或显式请求重启 Explorer。
 
-Only the cleanup tool removes the greeting and stops observations; it does not unload the pinned DLL. An Explorer restart is required to unload it. Before switching from a prior JinJu-named experimental build, remove its greeting with that build and restart Explorer. Keep real-time protection enabled.
+每个文件还附带同名 `.sha256`。旧的 `delivery/` 已移除。
+
+## UI 与卸载约束
+
+现有逻辑保持不变：每 250ms 测量天气卡片状态，四次布局采样一致后安装不会截获鼠标事件的文字。空间不足时文字透明，模板替换后重新安装；原生天气 Grid 的 children、列定义不修改。日志仍有边界与批量写入机制。
+
+双击 `WeatherXamlUnload.exe` 或无参数运行，会移除自己的文字并结束观察；DLL 仍固定在 Explorer 进程中，只有退出 Explorer 才能真正解除加载。传入 `--restart-explorer` 才会弹窗确认并通过 Restart Manager 尝试安全重启，不会强制结束进程。
+
+只读安全报告：
+
+```powershell
+./scripts/WeatherSecurityReport.ps1 -Hours 2
+```
+
+报告默认写入 `out/build/build_mingw/WeatherSecurity.log`，不改变 Defender 设置。
+
+## 双轨验证与已知边界
+
+GitHub Actions 检查 `build_main.bat --check`、根目录双文件编译和 CTest、模块化编译和 CTest、安全诊断自测、SHA256；即使 CI 失败也生成 `test_report.md`。通过后上传 CI artifacts，并将验证后的二进制和报告提交到 PR 分支。生成报告/产物的提交不触发 CI 循环。
+
+**CI 并不能替代真实 Windows 11 Explorer 天气按钮的视觉验证。** 请在本地测试显示/隐藏天气控件、更新天气、重复卸载与重新启动、任务栏尺寸改变和再次加载 DLL。

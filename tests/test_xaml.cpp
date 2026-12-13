@@ -1,4 +1,4 @@
-#include "../main.h"
+#include "../src/shared/all.h"
 #include <limits>
 #include <fstream>
 #include <iterator>

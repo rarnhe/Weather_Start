@@ -1,4 +1,4 @@
-#include "../main.h"
+#include "../src/shared/all.h"
 #include <atomic>
 #include <iostream>
 
