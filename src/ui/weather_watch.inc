@@ -173,7 +173,8 @@ private:
             }
         }
         std::wstring widthStatus=std::wstring(expansion.status())+L" samples="+std::to_wstring(expansion.samples())+
-            L" appliedWidth="+std::to_wstring(expansion.appliedWidth());
+            L" appliedWidth="+std::to_wstring(expansion.appliedWidth())+
+            L" actualPanelWidth="+std::to_wstring(std::round(parts.panel.ActualWidth()*2)/2);
         if (lastExpansion!=widthStatus) { lastExpansion=widthStatus; Log(L"Weather width: "+widthStatus); }
         bool shown=false;
         std::wstring status,detail;

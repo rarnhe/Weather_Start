@@ -227,7 +227,12 @@ int testWidthExpansion() {
     };
     for (int i=0;i<3;++i) {step();if (f.panel.Width()!=136) return 110;}
     step();
-    if (f.panel.Width()!=270 || expansion.expanded()) return 111;
+    if (f.panel.Width()!=270 || expansion.expanded()) {
+        std::wcerr<<L"Expansion status="<<expansion.status()<<L" samples="<<expansion.samples()
+            <<L" requested="<<sensor.requestedWidth()<<L" actual="<<f.panel.ActualWidth()<<L" width="<<f.panel.Width()
+            <<L" revision="<<(sensor.measurement()?sensor.measurement()->revision:0)<<L"\n";
+        return 111;
+    }
     f.layoutAt(320);step();
     if (!expansion.expanded() || std::abs(f.panel.ActualWidth()-270)>0.5) return 112;
     auto region=expansion.region(sensor,f.weather,f.button,f.panel);

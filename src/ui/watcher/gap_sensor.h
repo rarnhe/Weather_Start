@@ -124,17 +124,21 @@ public:
         auto rootUi=visualRoot.try_as<UIElement>();
         auto now=std::chrono::steady_clock::now();
         if (root.get()!=visualRoot) { reset(); root=winrt::make_weak(visualRoot); observation=L"StartButton unavailable"; }
-        auto edge=start.get();
+        auto previous=start.get();
+        auto edge=previous;
         if (edge && (!visible(edge) || !ancestor(edge,visualRoot) ||
             (button.XamlRoot() && edge.XamlRoot()!=button.XamlRoot()))) {
-            rediscover(); edge=nullptr;
+            // Parent APIs can temporarily be unavailable (including XAML Islands).
+            // Re-scan, but do not invalidate stable samples if the same edge is found.
+            retry={}; edge=nullptr;
         }
         if (!edge && now>=retry && rootUi) {
             retry=now+std::chrono::seconds(1);
             unsigned budget=4096; double distance=1e100;
             findStart(visualRoot,rootUi,bounds(weather,rootUi),edge,distance,budget);
-            if (edge) start=winrt::make_weak(edge);
         }
+        if (edge!=previous) ++revision;
+        start=edge?winrt::make_weak(edge):winrt::weak_ref<FrameworkElement>{};
         if (!edge || !rootUi) return;
         auto plan=layout::panelPlan(bounds(weather,panel),bounds(edge,panel),bounds(button,panel));
         if (!plan) { observation=L"no clear StartButton gap"; return; }
