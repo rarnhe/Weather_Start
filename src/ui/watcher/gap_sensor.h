@@ -7,7 +7,7 @@
 #include <chrono>
 #include <winrt/Windows.UI.Xaml.Automation.h>
 
-namespace geometry {
+namespace watcher {
 using namespace winrt::Windows::UI::Xaml;
 using namespace winrt::Windows::UI::Xaml::Controls;
 inline layout::Box bounds(FrameworkElement const& element, UIElement const& relative) {
@@ -113,6 +113,7 @@ public:
         if (applied && panel.Width()!=*applied) { owner={}; original=nullptr; applied.reset(); }
         if (std::abs(panel.Width()-width)<0.125) return true;
         if (!applied) {
+            if (panel.GetBindingExpression(FrameworkElement::WidthProperty())) return false;
             auto local=panel.ReadLocalValue(FrameworkElement::WidthProperty());
             if (local!=DependencyProperty::UnsetValue()) {
                 try { (void)winrt::unbox_value<double>(local); }

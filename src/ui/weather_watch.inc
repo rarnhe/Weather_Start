@@ -97,7 +97,7 @@ private:
     event_token tickToken{}, layoutToken{}, unloadToken{}, loadToken{};
     weak_ref<Grid> sampledGrid;
     weak_ref<Panel> sampledPanel;
-    geometry::GapSensor sensor;
+    watcher::GapSensor sensor;
     display::Screen screen;
     std::chrono::steady_clock::time_point nextSample{},lastFrame{},retryAfter{};
     layout::Stability stability;
@@ -120,7 +120,6 @@ private:
         sampledGrid={}; sampledPanel={};
         lastState.reset(); lastVisible.reset(); lastDisplayStatus.clear();
         nextSample={}; lastFrame={}; retryAfter={};
-        screen.remove();
     }
     void layoutChanged() {
         if (!active() || suspended || changing) return;

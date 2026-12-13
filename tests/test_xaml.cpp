@@ -1,5 +1,5 @@
 #include "../src/diagnostics/async_log.h"
-#include "../src/ui/geometry/layout_policy.h"
+#include "../src/ui/watcher/layout_policy.h"
 #include "../src/ui/identity.h"
 #include "../src/interface/text.h"
 #include <limits>

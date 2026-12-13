@@ -42,7 +42,7 @@ public:
     void hide() { if (overlay && overlay.Opacity()!=0) overlay.Opacity(0); }
     void remove() {
         if (overlay) {
-            auto p=geometry::parent(overlay).try_as<Panel>();
+            auto p=watcher::parent(overlay).try_as<Panel>();
             if (!p) p=parent.get();
             if (p) {
                 uint32_t i{};
@@ -52,7 +52,7 @@ public:
         normalView.reset(); mosaicView.reset(); content.reset();
         overlay=nullptr; viewport=nullptr; clip=nullptr; parent={}; styleAt={};
     }
-    bool draw(geometry::Region const& region,Grid const& weather,weather_ipc::Display const& value,double dt) {
+    bool draw(watcher::Region const& region,Grid const& weather,weather_ipc::Display const& value,double dt) {
         uint32_t weatherIndex{};
         if (!region.host || !region.host.Children().IndexOf(weather,weatherIndex)) {
             reason=L"weather is not a sibling"; hide(); return false;
@@ -65,13 +65,13 @@ public:
         if (!layout::validSize(overlay.ActualWidth(),overlay.ActualHeight())) {
             reason=L"overlay awaiting arrange"; hide(); return false;
         }
-        auto origin=geometry::bounds(overlay,region.host);
+        auto origin=watcher::bounds(overlay,region.host);
         {
             auto move=overlay.RenderTransform().as<Media::TranslateTransform>();
             const double dx=region.area.x-origin.x,dy=region.area.y-origin.y;
             if (std::abs(dx)>0.125) move.X(move.X()+dx);
             if (std::abs(dy)>0.125) move.Y(move.Y()+dy);
-            origin=geometry::bounds(overlay,region.host);
+            origin=watcher::bounds(overlay,region.host);
             if (std::abs(origin.x-region.area.x)>0.5 || std::abs(origin.y-region.area.y)>0.5) {
                 reason=L"weather peer awaiting position"; hide(); return false;
             }

@@ -56,16 +56,16 @@ int testPeerFallback() {
     f.panel.Width(216);
     f.weather.HorizontalAlignment(HorizontalAlignment::Left);
     f.layoutAt(320);
-    geometry::GapSensor sensor;
+    watcher::GapSensor sensor;
     display::Screen screen;
     auto region=sensor.sample(f.weather,f.button,f.root,f.panel);
     if (!region || region->host!=f.panel || std::abs(region->area.width-80)>1) return 50;
-    auto before=geometry::bounds(f.weather,f.panel);
+    auto before=watcher::bounds(f.weather,f.panel);
     weather_ipc::Display value{weather_ipc::Mode::normal,L"Title",L"Message"};
     screen.draw(*region,f.weather,value,0);
     f.layoutAt(320);
     if (!screen.draw(*region,f.weather,value,0) || screen.element().Opacity()!=1) return 51;
-    auto placed=geometry::bounds(screen.element(),f.panel);
+    auto placed=watcher::bounds(screen.element(),f.panel);
     if (std::abs(placed.x-region->area.x)>0.5 || placed.x<before.x+before.width) return 52;
     value={weather_ipc::Mode::mosaic,L"你好 Windows",L""};
     if (!screen.draw(*region,f.weather,value,0)) return 53;
@@ -86,7 +86,7 @@ int testWidthRestore() {
     Fixture f;
     f.panel.ClearValue(FrameworkElement::WidthProperty());
     f.layoutAt(320);
-    geometry::GapSensor sensor;
+    watcher::GapSensor sensor;
     sensor.sample(f.weather,f.button,f.root,f.panel);
     if (f.panel.Width()!=272) return 63;
     sensor.reset();
@@ -101,34 +101,34 @@ int testWidthRestore() {
 }
 int exercise(std::string_view scenario) {
     Fixture f;
-    geometry::GapSensor sensor;
+    watcher::GapSensor sensor;
     display::Screen screen;
     auto region=sensor.sample(f.weather,f.button,f.root,f.panel);
     if (f.panel.Width()!=272 || sensor.measuredGap()!=136) return 60;
     f.layoutAt(320);
     region=sensor.sample(f.weather,f.button,f.root,f.panel);
     if (!region || region->host!=f.panel || std::abs(region->area.width-136)>1) {
-        auto w=geometry::bounds(f.weather,f.root),s=geometry::bounds(f.start,f.root),b=geometry::bounds(f.button,f.root);
+        auto w=watcher::bounds(f.weather,f.root),s=watcher::bounds(f.start,f.root),b=watcher::bounds(f.button,f.root);
         std::wcerr<<L"Gap status="<<sensor.status()<<L" root="<<f.root.ActualWidth()<<L"x"<<f.root.ActualHeight()
             <<L" weather="<<w.x<<L","<<w.y<<L","<<w.width<<L","<<w.height
             <<L" start="<<s.x<<L","<<s.y<<L","<<s.width<<L","<<s.height
             <<L" button="<<b.x<<L","<<b.y<<L","<<b.width<<L","<<b.height
-            <<L" root type="<<winrt::get_class_name(geometry::rootOf(f.weather)).c_str()
-            <<L" rootIsFixture="<<(geometry::rootOf(f.weather)==f.root)
-            <<L" startName="<<f.start.Name().c_str()<<L" visible="<<geometry::visible(f.start)
+            <<L" root type="<<winrt::get_class_name(watcher::rootOf(f.weather)).c_str()
+            <<L" rootIsFixture="<<(watcher::rootOf(f.weather)==f.root)
+            <<L" startName="<<f.start.Name().c_str()<<L" visible="<<watcher::visible(f.start)
             <<L" rootVisualChildren="<<Media::VisualTreeHelper::GetChildrenCount(f.root)
             <<L" region="<<(region?region->area.width:-1)<<L"\n";
-        for (DependencyObject n=f.weather;n;n=geometry::parent(n)) {
+        for (DependencyObject n=f.weather;n;n=watcher::parent(n)) {
             auto e=n.try_as<FrameworkElement>();
             std::wcerr<<L"Ancestor "<<winrt::get_class_name(n).c_str()<<L" "<<(e?e.Name().c_str():L"")
                 <<L" isFixture="<<(n==f.root)<<L" children="<<Media::VisualTreeHelper::GetChildrenCount(n)<<L"\n";
         }
         FrameworkElement direct{nullptr}; double distance=1e100; unsigned budget=4096;
-        geometry::findStart(f.root,f.root,w,direct,distance,budget);
+        watcher::findStart(f.root,f.root,w,direct,distance,budget);
         std::wcerr<<L"Direct fixture search="<<static_cast<bool>(direct)<<L"\n";
         return 10;
     }
-    auto before=geometry::bounds(f.weather,f.root);
+    auto before=watcher::bounds(f.weather,f.root);
     weather_ipc::Display value{weather_ipc::Mode::normal,L"Title",L"Message"};
     screen.draw(*region,f.weather,value,0);
     f.layoutAt(320);
@@ -197,7 +197,7 @@ int exercise(std::string_view scenario) {
     screen.remove(); screen.remove(); sensor.reset();
     if (f.panel.Width()!=136) return 62;
     f.layoutAt(320);
-    auto after=geometry::bounds(f.weather,f.root);
+    auto after=watcher::bounds(f.weather,f.root);
     if (f.root.Children().Size()!=2 || f.panel.Children().Size()!=1 || f.weather.Children().Size()!=1 ||
         std::abs(before.x-after.x)>0.5 || std::abs(before.width-after.width)>0.5) return 25;
     if (scenario=="remove") {

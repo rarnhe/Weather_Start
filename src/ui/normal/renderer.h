@@ -12,10 +12,10 @@ struct Sample { TextBlock text{nullptr}; double y=0; };
 inline void collect(DependencyObject const& n,Grid const& weather,std::vector<Sample>& samples,unsigned& budget) {
     if (!budget || !n) return;
     --budget;
-    if (auto text=n.try_as<TextBlock>();text && geometry::visible(text) &&
+    if (auto text=n.try_as<TextBlock>();text && watcher::visible(text) &&
         text.ActualHeight()>0 && !text.Text().empty())
-        samples.push_back({text,geometry::bounds(text,weather).y});
-    geometry::children(n,[&](auto const& child) { if (budget) collect(child,weather,samples,budget); });
+        samples.push_back({text,watcher::bounds(text,weather).y});
+    watcher::children(n,[&](auto const& child) { if (budget) collect(child,weather,samples,budget); });
 }
 inline void left(UIElement const& e,double x) {
     if (Canvas::GetLeft(e)!=x) Canvas::SetLeft(e,x);
