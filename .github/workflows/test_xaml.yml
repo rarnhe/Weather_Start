@@ -77,7 +77,7 @@ jobs:
         id: gcc_root
         run: |
           $bin = (Join-Path '${{ steps.msys2.outputs.msys2-location }}' 'ucrt64/bin').Replace('\','/')
-          $env:PATH = "$bin;$env:SystemRoot\System32;$env:SystemRoot;" + (Split-Path (Get-Command cmake.exe).Source)
+          $env:PATH = "$bin;$env:SystemRoot\System32;$env:SystemRoot;$env:SystemRoot\System32\WindowsPowerShell\v1.0;" + (Split-Path (Get-Command cmake.exe).Source)
           cmake -S . -B out/build/x64-mingw-root -G 'MinGW Makefiles' "-DCMAKE_CXX_COMPILER:FILEPATH=$bin/g++.exe" "-DCMAKE_MAKE_PROGRAM:FILEPATH=$bin/mingw32-make.exe" "-DCMAKE_RC_COMPILER:FILEPATH=$bin/windres.exe" -DCMAKE_BUILD_TYPE=Release -DBUILD_TESTING=ON -DWEATHER_BUILD_MODULAR=OFF -DWEATHER_PUBLISH_BINARIES=OFF
           if ($LASTEXITCODE) { exit $LASTEXITCODE }
           cmake --build out/build/x64-mingw-root --parallel 2
