@@ -33,10 +33,14 @@ inline FrameworkElement target(FrameworkElement const& element) {
     }
     Panel panel{nullptr};
     if (element.Name()==panelName) panel=element.try_as<Panel>();
-    else if (layout::weatherGrid(element.Name())) panel=watcher::parent(element).try_as<Panel>();
+    else if (layout::weatherGrid(element.Name())) {
+        panel=element.Parent().try_as<Panel>();
+        if (!panel) panel=watcher::parent(element).try_as<Panel>();
+    }
     if (!panel || panel.Name()!=panelName) return nullptr;
-    auto parent=watcher::parent(panel).try_as<FrameworkElement>();
-    if (parent && parts(parent).panel==panel) return parent;
+    for (auto node:{panel.Parent(),watcher::parent(panel)}) {
+        if (auto parent=node.try_as<FrameworkElement>();parent && parts(parent).panel==panel) return parent;
+    }
     return nullptr;
 }
 struct ScanResult {
@@ -47,10 +51,16 @@ inline void scanNode(DependencyObject const& node,unsigned depth,unsigned& budge
     if (!node) return;
     if (!budget || depth>80) { ++result.truncated; return; }
     --budget; ++result.visited;
-    if (auto e=node.try_as<FrameworkElement>();e && candidate(winrt::get_class_name(e),e.Name())) {
-        ++result.named;
-        if (auto button=target(e);button &&
-            std::find(result.targets.begin(),result.targets.end(),button)==result.targets.end()) result.targets.push_back(button);
+    if (auto e=node.try_as<FrameworkElement>()) {
+        const bool named=candidate(winrt::get_class_name(e),e.Name());
+        if (named) ++result.named;
+        // A root traversal knows the actual parent directly. Do not depend on
+        // GetParent being populated while a template is still attaching.
+        FrameworkElement button{nullptr};
+        if (WeatherButton(winrt::get_class_name(e)) || parts(e).grid) button=e;
+        else if (named) button=target(e);
+        if (button && std::find(result.targets.begin(),result.targets.end(),button)==result.targets.end())
+            result.targets.push_back(button);
     }
     watcher::children(node,[&](auto const& child) { if (budget) scanNode(child,depth+1,budget,result); });
 }

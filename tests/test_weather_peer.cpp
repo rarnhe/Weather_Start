@@ -60,7 +60,12 @@ int testDiscovery() {
     f.button.Children().Append(f.panel);
     f.layoutAt(320);
     auto late=discovery::scan(f.root);
-    if (late.targets.size()!=1 || late.targets[0]!=f.button || late.named<2) return 84;
+    if (late.targets.size()!=1 || late.targets[0]!=f.button || late.named<2) {
+        std::wcerr<<L"late scan visited="<<late.visited<<L" named="<<late.named<<L" targets="<<late.targets.size()
+            <<L" button children="<<f.button.Children().Size()<<L" panel children="<<f.panel.Children().Size()
+            <<L" panel name="<<f.panel.Name().c_str()<<L" grid name="<<f.weather.Name().c_str()<<L"\n";
+        return 84;
+    }
     if (discovery::target(f.weather)!=f.button || discovery::target(f.panel)!=f.button ||
         discovery::parts(f.button).grid!=f.weather) return 85;
     retry.scanned(now+std::chrono::seconds(1),true);
