@@ -1,7 +1,10 @@
 void QueueWeather(FrameworkElement const& target,std::shared_ptr<cleanup::Runtime> const& runtime) {
     if (runtime->stopping()) return;
     auto& watches=LocalWeather()->watches;
-    std::erase_if(watches, [](auto const& watch) { return !watch->button.get(); });
+    std::erase_if(watches, [](auto const& watch) {
+        if (watch->button.get()) return false;
+        watch->close(); return true;
+    });
     for (auto const& watch : watches)
         if (watch->button.get()==target) { watch->start(); return; }
     auto watch=std::make_shared<WeatherWatch>(target,runtime);

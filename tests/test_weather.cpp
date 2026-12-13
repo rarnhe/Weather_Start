@@ -1,10 +1,41 @@
-#include "../src/ui/weather_state.h"
+#include "../src/ui/geometry/weather_state.h"
+#include "../src/ui/mosaic/columns.h"
+#include "../src/ui/normal/marquee.h"
 #include <iostream>
 #include <limits>
 #include <string_view>
 
 int main(int argc, char** argv) {
     using namespace layout;
+    const std::string_view scenario=argc==2?argv[1]:"";
+    if (scenario=="gap") {
+        auto gap=clearGap({0,4,136,40},{240,4,48,40},{0,0,136,48},{0,0,320,48});
+        if (!gap || gap->x!=136 || gap->width!=104 || gap->height!=48) return 20;
+        if (clearGap({100,4,136,40},{0,4,48,40},{0,0,136,48},{0,0,320,48}) ||
+            clearGap({0,4,136,40},{120,4,48,40},{0,0,136,48},{0,0,320,48}) ||
+            clearGap({0,4,136,40},{240,50,48,40},{0,0,136,48},{0,0,320,48})) return 21;
+        auto clipped=intersect(*gap,{150,0,40,48});
+        return clipped && clipped->x==150 && clipped->width==40?0:22;
+    }
+    if (scenario=="marquee") {
+        normal::Marquee m;
+        if (m.advance(40,50,1) || m.offset!=0) return 23;
+        if (!m.advance(100,50,0.5) || m.offset!=12) return 24;
+        if (!m.advance(100,50,5) || std::abs(m.offset-16)>0.001) return 25;
+        return !m.advance(100,100,1) && m.offset==0?0:26;
+    }
+    if (scenario=="mosaic") {
+        using namespace mosaic;
+        Columns cols;
+        appendGlyph(cols,{1,2}); appendGlyph(cols,{0xffff});
+        if (cols!=Columns{1,0,2,0,0,mask,0}) return 27;
+        Ring r; r.set(cols);
+        if (r.advance(8,1) || r.at(0,8)!=1 || r.at(7,8)!=0) return 28;
+        if (!r.advance(3,0.1) || r.offset()!=1 || r.at(0,3)!=0 || r.at(1,3)!=2) return 29;
+        if (!r.advance(3,0.6) || r.offset()!=0 || r.at(0,3)!=1) return 30;
+        if (!r.advance(3,0.1) || !r.advance(8,0) || r.offset()!=0) return 31;
+        return 0;
+    }
     if (argc==2 && std::string_view(argv[1])=="placement") {
         Box button{-12,0,216,48}, weather{4,4,136,40};
         auto right=besideWeather(button,weather,42,18);

@@ -42,12 +42,13 @@ public:
 
     void listen(FrameworkElement const& target) {
         auto weak=weak_from_this();
-        timer.Interval(std::chrono::milliseconds(250));
+        timer.Interval(std::chrono::milliseconds(50));
         tickToken=timer.Tick([weak](auto const&, auto const&) {
             if (auto watch=weak.lock()) {
                 try { watch->tick(); } catch (...) {
                     watch->stability.reset();
-                    watch->pause();
+                    watch->screen.hide();
+                    watch->retryAfter=std::chrono::steady_clock::now()+std::chrono::seconds(1);
                     LogException(L"Weather layout tick");
                 }
             }
@@ -81,7 +82,7 @@ public:
     }
     void start() {
         if (!active()) return;
-        if (!suspended && !running && !installed && !changing) {
+        if (!suspended && !running && !changing) {
             timer.Start();
             running=true;
         }
@@ -96,9 +97,11 @@ private:
     event_token tickToken{}, layoutToken{}, unloadToken{}, loadToken{};
     weak_ref<Grid> sampledGrid;
     weak_ref<Panel> sampledPanel;
-    greeting::Attachment attachment;
+    geometry::GapSensor sensor;
+    display::Screen screen;
+    std::chrono::steady_clock::time_point nextSample{},lastFrame{},retryAfter{};
     layout::Stability stability;
-    std::optional<greeting::Placement> lastPlacement;
+    std::optional<bool> lastVisible;
     std::optional<layout::Readiness> lastState;
     bool running=false, installed=false, suspended=false, changing=false;
     struct Change {
@@ -111,73 +114,60 @@ private:
     void resetLayout() {
         pause();
         installed=false;
-        stability.reset();
+        stability.reset(); sensor.reset();
         sampledGrid={}; sampledPanel={};
-        lastState.reset(); lastPlacement.reset();
-        attachment.remove();
-    }
-    void updatePosition(FrameworkElement const& target) {
-        auto text=attachment.text();
-        if (!text) return;
-        try {
-            auto result=greeting::position(text,attachment.panel(),attachment.grid(),target);
-            if (lastPlacement==result) return;
-            lastPlacement=result;
-            switch (result) {
-            case greeting::Placement::pending: Log(L"Weather peer awaiting layout"); break;
-            case greeting::Placement::noSpace: Log(L"Weather peer hidden: insufficient clear space"); break;
-            case greeting::Placement::visible: Log(L"Weather peer fits beside content; visualProof=manual"); break;
-            }
-        } catch (...) { text.Opacity(0); LogException(L"Weather peer placement"); }
+        lastState.reset(); lastVisible.reset();
+        nextSample={}; lastFrame={}; retryAfter={};
+        screen.remove();
     }
     void layoutChanged() {
         if (!active() || suspended || changing) return;
-        if (!installed) { start(); return; }
-        auto target=button.get();
-        if (!target) return;
-        {
-            Change guard(changing);
-            auto current=FindWeatherParts(target);
-            if (attachment.intact(current.panel,current.grid)) { updatePosition(target); return; }
-            resetLayout();
-            Log(L"Weather template or peer replaced; waiting for stable layout");
-        }
-        start();
+        start(); // Geometry is sampled on the timer, not inside layout callbacks.
     }
     void tick() {
         auto target=button.get();
-        if (!active() || !target || suspended) { pause(); return; }
+        if (!active() || !target || suspended) { pause(); screen.hide(); return; }
         if (changing) return;
+        const auto now=std::chrono::steady_clock::now();
+        if (now<retryAfter) return;
         Change guard(changing);
         auto owner=runtime.lock();
-        if (!owner || owner->stopping()) { pause(); return; }
-        if (installed) {
-            // Only the UI thread touches the TextBlock. LayoutUpdated repositions it.
-            if (attachment.updateText(owner->displayText())) lastPlacement.reset();
-            return;
-        }
+        if (!owner || owner->stopping()) { pause(); screen.hide(); return; }
         auto parts=FindWeatherParts(target);
         if (sampledGrid.get()!=parts.grid || sampledPanel.get()!=parts.panel) {
-            stability.reset();
+            if (installed) Log(L"Weather template replaced; waiting for stable layout");
+            installed=false; stability.reset(); sensor.reset(); screen.remove();
+            lastState.reset(); lastVisible.reset(); nextSample={}; lastFrame={};
             sampledGrid=parts.grid ? make_weak(parts.grid) : weak_ref<Grid>{};
             sampledPanel=parts.panel ? make_weak(parts.panel) : weak_ref<Panel>{};
         }
-        auto state=stability.observe(SampleWeather(target,parts));
-        if (lastState!=state) {
-            lastState=state;
-            switch (state) {
-            case layout::Readiness::waiting: Log(L"Weather waiting for measured cards"); break;
-            case layout::Readiness::measuring: Log(L"Weather measuring stable layout"); break;
-            case layout::Readiness::ready: Log(L"Weather layout stable (4 samples)"); break;
+        if (!installed) {
+            if (now<nextSample) return;
+            nextSample=now+std::chrono::milliseconds(250);
+            auto state=stability.observe(SampleWeather(target,parts));
+            if (lastState!=state) {
+                lastState=state;
+                switch (state) {
+                case layout::Readiness::waiting: Log(L"Weather waiting for measured cards"); break;
+                case layout::Readiness::measuring: Log(L"Weather measuring stable layout"); break;
+                case layout::Readiness::ready: Log(L"Weather layout stable (4 samples)"); break;
+                }
             }
-        }
-        if (state==layout::Readiness::waiting) { pause(); return; }
-        if (state==layout::Readiness::ready) {
+            if (state!=layout::Readiness::ready) return;
             DumpWeather(target,L"stable");
-            bool added=attachment.install(parts.panel,parts.grid,owner->displayText());
             installed=true;
-            Log(added ? L"Weather peer appended beside ContentGrid" : L"Weather peer skipped: marker already present");
-            updatePosition(target);
+        }
+        const double dt=lastFrame.time_since_epoch().count() ?
+            (std::min)(0.25,std::chrono::duration<double>(now-lastFrame).count()) : 0;
+        lastFrame=now;
+        auto region=sensor.sample(parts.grid,target);
+        bool shown=false;
+        if (region) shown=screen.draw(*region,parts.grid,owner->display(),dt);
+        else screen.hide();
+        if (lastVisible!=shown) {
+            lastVisible=shown;
+            Log(shown ? L"Weather display in measured StartButton gap; visualProof=manual" :
+                        L"Weather display hidden: gap unavailable or awaiting layout");
         }
     }
 };

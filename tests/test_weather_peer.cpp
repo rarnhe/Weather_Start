@@ -1,160 +1,130 @@
-#include "../src/ui/greeting.h"
+#include "../src/ui/display.h"
 #include <winrt/Windows.UI.Xaml.Hosting.h>
 #include <windows.ui.xaml.hosting.desktopwindowxamlsource.h>
 #include <iostream>
 #include <string_view>
 
-int testRebuild() {
-    using namespace greeting;
-    Grid button, first, weather, replacement, second;
-    button.Children().Append(first);
-    first.Children().Append(weather);
-    Attachment attached;
-    auto intact=[&](Grid const& expectedWeather) {
-        auto current=button.Children().GetAt(0).as<Panel>();
-        return attached.intact(current,expectedWeather);
-    };
-    if (!attached.install(first,weather)) return 10;
-    if (!intact(weather)) return 18;
-    auto original=attached.text();
-    if (!attached.updateText(L"动态文字") || original.Text()!=L"动态文字" || original.Opacity()!=0 ||
-        attached.updateText(L"动态文字")) return 19;
-    if (attached.install(first,weather) || attached.text()!=original) return 11;
-
-    first.Children().RemoveAt(0); // Same panel, new weather ContentGrid.
-    first.Children().Append(replacement);
-    if (intact(replacement) || !attached.install(first,replacement,L"动态文字") || attached.text().Text()!=L"动态文字") return 12;
-    uint32_t index{};
-    if (first.Children().IndexOf(original,index) || !intact(replacement)) return 13;
-
-    auto removed=attached.text();
-    if (!first.Children().IndexOf(removed,index)) return 14;
-    first.Children().RemoveAt(index); // Only the greeting was recycled.
-    if (intact(replacement) || !attached.install(first,replacement) || first.Children().Size()!=2) return 15;
-
-    button.Children().Clear(); // Entire root panel was rebuilt.
-    button.Children().Append(second);
-    second.Children().Append(weather);
-    if (intact(weather) || !attached.install(second,weather) ||
-        first.Children().Size()!=1 || !intact(weather)) return 16;
-    for (int i=0;i<20;++i)
-        if (attached.install(second,weather) || second.Children().Size()!=2) return 17;
+using namespace winrt::Windows::UI::Xaml;
+using namespace winrt::Windows::UI::Xaml::Controls;
+struct Fixture {
+    HWND window{};
+    Hosting::DesktopWindowXamlSource island;
+    Grid root,button,weather,start;
+    TextBlock title,message;
+    Fixture() {
+        window=CreateWindowExW(0,L"STATIC",L"Weather_Start XAML layout test",WS_POPUP,0,0,400,80,
+                              nullptr,nullptr,GetModuleHandleW(nullptr),nullptr);
+        winrt::check_bool(window!=nullptr);
+        auto native=island.as<IDesktopWindowXamlSourceNative>();
+        winrt::check_hresult(native->AttachToWindow(window));
+        HWND child{};
+        winrt::check_hresult(native->get_WindowHandle(&child));
+        winrt::check_bool(SetWindowPos(child,nullptr,0,0,400,80,SWP_NOZORDER|SWP_NOACTIVATE|SWP_SHOWWINDOW));
+        root.Width(320); root.Height(48);
+        button.Width(136); button.Height(48); button.HorizontalAlignment(HorizontalAlignment::Left);
+        start.Name(L"StartButton"); start.Width(48); start.Height(40);
+        start.HorizontalAlignment(HorizontalAlignment::Right);
+        weather.Width(136); weather.Height(40);
+        StackPanel stack;
+        title.Text(L"23°C"); title.FontSize(14); title.Foreground(Media::SolidColorBrush({255,255,255,255}));
+        message.Text(L"Sunny"); message.FontSize(11); message.Foreground(Media::SolidColorBrush({255,160,160,160}));
+        stack.Children().Append(title); stack.Children().Append(message);
+        weather.Children().Append(stack);
+        button.Children().Append(weather);
+        root.Children().Append(button); root.Children().Append(start);
+        island.Content(root);
+        layoutAt(320);
+    }
+    ~Fixture() { island.Close(); DestroyWindow(window); }
+    void layoutAt(float width) {
+        root.Width(width); root.Measure({width,48}); root.Arrange({0,0,width,48}); root.UpdateLayout();
+    }
+};
+int testRaster() {
+    auto a=mosaic::encode(L"A"),b=mosaic::encode(L"你好");
+    auto lit=[](auto const& cols){return std::any_of(cols.begin(),cols.end(),[](auto c){return c!=0;});};
+    if (a.empty() || b.empty() || !lit(a) || !lit(b) || !mosaic::encode(L"").empty()) return 40;
+    for (auto c:b) if (c&~mosaic::mask) return 41;
     return 0;
 }
-
-int testRemoval() {
-    using namespace greeting;
-    Grid panel, weather;
-    Border card;
-    ColumnDefinition column;
-    weather.Children().Append(card);
-    weather.ColumnDefinitions().Append(column);
-    panel.Children().Append(weather);
-    Attachment owned;
-    if (!owned.install(panel,weather)) return 20;
-    // An element with an identical name must survive removal of our instance.
-    TextBlock foreign;
-    foreign.Name(Marker);
-    panel.Children().Append(foreign);
-    owned.remove();
-    owned.remove();
-    if (panel.Children().Size()!=2 || panel.Children().GetAt(0)!=weather ||
-        panel.Children().GetAt(1)!=foreign || weather.Children().GetAt(0)!=card ||
-        weather.ColumnDefinitions().GetAt(0)!=column) return 21;
-    if (owned.install(panel,weather)) return 22;
-    owned.remove();
-    return panel.Children().Size()==2 && panel.Children().GetAt(1)==foreign ? 0 : 23;
+int exercise(std::string_view scenario) {
+    Fixture f;
+    geometry::GapSensor sensor;
+    display::Screen screen;
+    auto region=sensor.sample(f.weather,f.button);
+    if (!region || region->host!=f.root || std::abs(region->area.width-136)>1) return 10;
+    auto before=geometry::bounds(f.weather,f.root);
+    weather_ipc::Display value{weather_ipc::Mode::normal,L"Title",L"Message"};
+    screen.draw(*region,f.weather,value,0);
+    f.layoutAt(320);
+    if (!screen.draw(*region,f.weather,value,0) || !screen.element() ||
+        screen.element().IsHitTestVisible() || f.root.Children().Size()!=3) return 11;
+    auto overlay=screen.element();
+    auto viewport=overlay.Children().GetAt(0).as<Canvas>();
+    if (viewport.Children().Size()!=4 || !viewport.Clip()) return 12;
+    auto title=viewport.Children().GetAt(0).as<TextBlock>();
+    auto message=viewport.Children().GetAt(2).as<TextBlock>();
+    if (title.Text()!=L"Title" || message.Text()!=L"Message" ||
+        title.FontSize()!=f.title.FontSize() || message.FontSize()!=f.message.FontSize() ||
+        title.Foreground()!=f.title.Foreground() || message.Foreground()!=f.message.Foreground()) return 13;
+    if (scenario=="rebuild") {
+        f.root.Children().RemoveAt(2);
+        screen.draw(*region,f.weather,value,0);
+        f.layoutAt(320);
+        if (!screen.draw(*region,f.weather,value,0) || screen.element()==overlay || f.root.Children().Size()!=3) return 14;
+        overlay=screen.element();
+        for (int i=0;i<20;++i) if (!screen.draw(*region,f.weather,value,0.05) ||
+            screen.element()!=overlay || f.root.Children().Size()!=3) return 15;
+    } else if (scenario=="window") {
+        value.title=std::wstring(100,L'W');
+        screen.draw(*region,f.weather,value,0);
+        screen.draw(*region,f.weather,value,0.1);
+        if (Canvas::GetLeft(title)>=0) return 16;
+        value={weather_ipc::Mode::mosaic,L"HELLO WORLD 123456789",L""};
+        if (!screen.draw(*region,f.weather,value,0)) return 17;
+        if (viewport.Children().Size()!=1) return 18;
+        auto image=viewport.Children().GetAt(0).as<Image>();
+        auto bitmap=image.Source().as<Media::Imaging::WriteableBitmap>();
+        if (bitmap.PixelHeight()!=40 || bitmap.PixelWidth()<=0) return 19;
+        auto buffer=bitmap.PixelBuffer();
+        winrt::com_ptr<mosaic::BufferAccess> access;
+        winrt::check_hresult(reinterpret_cast<IUnknown*>(winrt::get_abi(buffer))->QueryInterface(mosaic::bufferAccessId,access.put_void()));
+        uint8_t* bytes=nullptr;
+        winrt::check_hresult(access->Buffer(&bytes));
+        const size_t length=bitmap.PixelWidth()*bitmap.PixelHeight()*4;
+        std::vector<uint8_t> initial(bytes,bytes+length);
+        if (std::none_of(initial.begin(),initial.end(),[](auto v){return v==255;})) return 20;
+        if (!screen.draw(*region,f.weather,value,0.1) || std::equal(initial.begin(),initial.end(),bytes)) return 21;
+        f.layoutAt(184);
+        if (sensor.sample(f.weather,f.button)) return 22;
+        screen.hide();
+        if (overlay.Opacity()!=0) return 23;
+        f.layoutAt(320);
+        region=sensor.sample(f.weather,f.button);
+        if (!region || !screen.draw(*region,f.weather,value,0)) return 24;
+    }
+    screen.remove(); screen.remove();
+    f.layoutAt(320);
+    auto after=geometry::bounds(f.weather,f.root);
+    if (f.root.Children().Size()!=2 || f.weather.Children().Size()!=1 ||
+        std::abs(before.x-after.x)>0.5 || std::abs(before.width-after.width)>0.5) return 25;
+    if (scenario=="remove") {
+        Canvas foreign; foreign.Name(Marker); f.root.Children().Append(foreign);
+        if (screen.draw(*region,f.weather,value,0)) return 26;
+        screen.remove();
+        if (f.root.Children().Size()!=3 || f.root.Children().GetAt(2)!=foreign) return 27;
+    }
+    return 0;
 }
-
-int testHostedRemoval() {
-    using namespace greeting;
-    auto window=CreateWindowExW(0,L"STATIC",L"Weather_Start XAML layout test",WS_POPUP,0,0,320,80,
-                                nullptr,nullptr,GetModuleHandleW(nullptr),nullptr);
-    winrt::check_bool(window!=nullptr);
-    Hosting::DesktopWindowXamlSource island;
-    auto native=island.as<IDesktopWindowXamlSourceNative>();
-    winrt::check_hresult(native->AttachToWindow(window));
-    HWND child{};
-    winrt::check_hresult(native->get_WindowHandle(&child));
-    winrt::check_bool(SetWindowPos(child,nullptr,0,0,320,80,SWP_NOZORDER|SWP_NOACTIVATE|SWP_SHOWWINDOW));
-    Grid button,panel,weather;
-    button.Width(216); button.Height(48);
-    panel.Width(152); panel.Height(48); panel.HorizontalAlignment(HorizontalAlignment::Center);
-    weather.Width(136); weather.Height(40); weather.HorizontalAlignment(HorizontalAlignment::Center);
-    weather.VerticalAlignment(VerticalAlignment::Center);
-    panel.Children().Append(weather);
-    button.Children().Append(panel);
-    island.Content(button);
-    auto layoutAt=[&](float width) {
-        button.Width(width);
-        button.Measure({width,48});
-        button.Arrange({0,0,width,48});
-        button.UpdateLayout();
-    };
-    layoutAt(216);
-    const auto before=bounds(weather,button);
-    Attachment attachment;
-    if (!attachment.install(panel,weather)) return 30;
-    auto text=attachment.text();
-    layoutAt(216);
-    auto placement=position(text,panel,weather,button);
-    const auto shown=bounds(text,button);
-    const auto during=bounds(weather,button);
-    std::cout<<"Weather x="<<during.x<<" width="<<during.width<<", peer x="<<shown.x
-             <<" width="<<shown.width<<", placement="<<static_cast<int>(placement)<<"\n";
-    if (placement!=Placement::visible || text.Opacity()!=1 || text.IsHitTestVisible() ||
-        shown.x<during.x+during.width+1.5 || !layout::fits(shown,bounds(button,button))) return 31;
-    layoutAt(152);
-    if (position(text,panel,weather,button)!=Placement::noSpace || text.Opacity()!=0) return 32;
-    layoutAt(216);
-    if (position(text,panel,weather,button)!=Placement::visible) return 33;
-    attachment.remove(); layoutAt(216);
-    const auto after=bounds(weather,button);
-    auto unchanged=[&](layout::Box b) {
-        return std::abs(b.x-before.x)<0.5 && std::abs(b.y-before.y)<0.5 &&
-               std::abs(b.width-before.width)<0.5 && std::abs(b.height-before.height)<0.5;
-    };
-    const bool restored=unchanged(during) && unchanged(after) && panel.Children().Size()==1 &&
-                        panel.Children().GetAt(0)==weather;
-    island.Close();
-    DestroyWindow(window);
-    return restored ? 0 : 34;
-}
-
-int main(int argc, char** argv) {
-    using namespace greeting;
+int main(int argc,char** argv) {
     winrt::init_apartment(winrt::apartment_type::single_threaded);
     try {
         auto manager=Hosting::WindowsXamlManager::InitializeForCurrentThread();
-        if (argc==2) {
-            const std::string_view scenario=argv[1];
-            int result;
-            if (scenario=="rebuild") result=testRebuild();
-            else if (scenario=="remove") result=testRemoval();
-            else if (scenario=="window") result=testHostedRemoval();
-            else return 4;
-            if (result) std::cerr<<"Weather lifecycle assertion "<<result<<" failed\n";
-            manager.Close();
-            return result;
-        }
-        {
-            Grid panel, weather;
-            ColumnDefinition column;
-            weather.ColumnDefinitions().Append(column);
-            Border card;
-            weather.Children().Append(card);
-            panel.Children().Append(weather);
-            auto peer=appendPeer(panel,weather);
-            if (!peer || panel.Children().Size()!=2 || panel.Children().GetAt(0)!=weather ||
-                panel.Children().GetAt(1)!=peer || weather.Children().Size()!=1 ||
-                weather.Children().GetAt(0)!=card || weather.ColumnDefinitions().Size()!=1 ||
-                weather.ColumnDefinitions().GetAt(0)!=column || peer.IsHitTestVisible() ||
-                peer.Text()!=Greeting || peer.Opacity()!=0) return 1;
-            if (appendPeer(panel,weather) || panel.Children().Size()!=2) return 2;
-        }
-        manager.Close();
+        const std::string_view scenario=argc==2?argv[1]:"collection";
+        const int result=scenario=="raster"?testRaster():exercise(scenario);
+        if (result) std::cerr<<"Weather display assertion "<<result<<" failed\n";
+        manager.Close(); return result;
     } catch (winrt::hresult_error const& e) {
-        std::wcerr << L"Local XAML host: " << std::hex << e.code().value << L" " << e.message().c_str() << L"\n";
-        return 3;
-    }
+        std::wcerr<<L"Local XAML host: "<<std::hex<<e.code().value<<L" "<<e.message().c_str()<<L"\n"; return 3;
+    } catch (std::exception const& e) { std::cerr<<e.what()<<"\n"; return 4; }
 }

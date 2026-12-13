@@ -12,15 +12,20 @@ int wmain(int argc,wchar_t** argv){
         auto ok=GetProcAddress(h,"InitializeXamlDiagnosticsEx")!=nullptr;
         FreeLibrary(h);return ok?0:1;
     }
-    if (argc==3 && std::wstring_view(argv[1])==L"--text") {
-        switch (weather_ipc::sendToTaskbar(argv[2])) {
+    const std::wstring_view option=argc>1 ? argv[1] : L"";
+    if ((argc==3 && (option==L"--text" || option==L"--mosaic")) ||
+        (argc==4 && option==L"--normal")) {
+        auto result=option==L"--text" ? weather_ipc::sendToTaskbar(argv[2]) :
+            weather_ipc::sendDisplay({option==L"--mosaic" ? weather_ipc::Mode::mosaic : weather_ipc::Mode::normal,
+                                      argv[2],argc==4 ? argv[3] : L""});
+        switch (result) {
         case weather_ipc::SendResult::accepted: std::wcout<<L"Text accepted (visibility depends on layout).\n"; return 0;
         case weather_ipc::SendResult::absent: std::wcerr<<L"No active Weather_Start endpoint.\n"; return 3;
         default: std::wcerr<<L"Text rejected or receiver timed out.\n"; return 4;
         }
     }
     if (argc != 1) {
-        std::wcerr << L"Usage: Weather_Start.exe [--text \"message\"]\nUse WeatherXamlUnload.exe to remove the greeting.\n";
+        std::wcerr << L"Usage: Weather_Start.exe [--text \"message\" | --normal \"Title\" \"Message\" | --mosaic \"text\"]\nUse WeatherXamlUnload.exe to remove the greeting.\n";
         return 2;
     }
     try{

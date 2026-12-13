@@ -1,6 +1,8 @@
 #pragma once
 // ===== layout_policy =====
 #include <cmath>
+#include <algorithm>
+#include <initializer_list>
 #include <string_view>
 #include <optional>
 namespace layout {
@@ -28,3 +30,26 @@ inline std::optional<Box> besideWeather(Box button, Box weather, double width, d
 inline constexpr bool weatherGrid(std::wstring_view name){return name==L"AugmentedEntryPointContentGrid";}
 }
 
+
+namespace layout {
+// All coordinates are in the same visual root. Never guess a right boundary.
+inline std::optional<Box> clearGap(Box weather,Box start,Box band,Box host) {
+    if (!validSize(weather.width,weather.height) || !validSize(start.width,start.height) ||
+        !validSize(band.width,band.height) || !validSize(host.width,host.height)) return {};
+    for (auto b:{weather,start,band,host})
+        if (!std::isfinite(b.x) || !std::isfinite(b.y)) return {};
+    if (weather.y+weather.height<=start.y || start.y+start.height<=weather.y) return {};
+    const double left=(std::max)(weather.x+weather.width,host.x);
+    const double right=(std::min)(start.x,host.x+host.width);
+    const double top=(std::max)(band.y,host.y);
+    const double bottom=(std::min)(band.y+band.height,host.y+host.height);
+    if (!validSize(right-left,bottom-top)) return {};
+    return Box{left,top,right-left,bottom-top};
+}
+inline std::optional<Box> intersect(Box a,Box b) {
+    const double x=(std::max)(a.x,b.x), y=(std::max)(a.y,b.y);
+    const double r=(std::min)(a.x+a.width,b.x+b.width), d=(std::min)(a.y+a.height,b.y+b.height);
+    if (!validSize(r-x,d-y)) return {};
+    return Box{x,y,r-x,d-y};
+}
+}

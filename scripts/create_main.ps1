@@ -53,9 +53,9 @@ $headers = @(
     'interface/text.h',
     'diagnostics/diagnostics.h',
     'diagnostics/async_log.h',
-    'ui/layout_policy.h',
-    'ui/weather_state.h',
-    'ui/greeting.h',
+    'ui/geometry/layout_policy.h',
+    'ui/geometry/weather_state.h',
+    'ui/display.h',
     'unload/cleanup_request.h',
     'unload/cleanup_runtime.h'
 )

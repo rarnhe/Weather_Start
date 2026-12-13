@@ -65,7 +65,14 @@ int testText() {
     DWORD_PTR ack{};
     if (!SendMessageTimeoutW(endpoint,WM_COPYDATA,0,reinterpret_cast<LPARAM>(&bad),SMTO_ABORTIFHUNG,2000,&ack) ||
         ack!=0 || runtime->displayText()!=L"温度 25°C") return 15;
-    if (sendToProcess(pid,L"")!=SendResult::accepted || runtime->displayText()!=Greeting) return 16;
+    Display normal{Mode::normal,L"标题",L"消息"};
+    Display mosaic{Mode::mosaic,L"点阵",L""};
+    if (sendDisplay(pid,normal)!=SendResult::accepted || runtime->display()!=normal ||
+        sendDisplay(pid,mosaic)!=SendResult::accepted || runtime->display()!=mosaic) return 20;
+    if (sendDisplay(pid,{Mode::mosaic,L"x",L"invalid"})!=SendResult::rejected ||
+        sendDisplay(pid,{static_cast<Mode>(3),L"x",L""})!=SendResult::rejected ||
+        runtime->display()!=mosaic) return 21;
+    if (sendToProcess(pid,L"")!=SendResult::accepted || runtime->display()!=Display{}) return 16;
     if (cleanup::request(pid)!=cleanup::Result::removed || calls!=1 ||
         sendToProcess(pid,L"late")!=SendResult::absent) return 17;
     return 0;

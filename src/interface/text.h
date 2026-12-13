@@ -12,6 +12,8 @@ inline constexpr wchar_t Greeting[]=L"你好。";
 namespace weather_ipc {
 inline constexpr wchar_t windowClass[]=L"WeatherStart.Weather.Cleanup.v1";
 inline constexpr ULONG_PTR textMessage=0x57535431; // WST1
+inline constexpr ULONG_PTR displayMessage=0x57535432; // WST2
+
 inline constexpr size_t maxUnits=512; // UTF-16 code units, excluding terminator
 
 inline bool valid(std::wstring_view value) {
@@ -27,35 +29,53 @@ inline bool valid(std::wstring_view value) {
     }
     return true;
 }
+enum class Mode : wchar_t { normal=1, mosaic=2 };
+struct Display {
+    Mode mode=Mode::normal;
+    std::wstring title=Greeting, message;
+    bool operator==(Display const&) const = default;
+};
+inline bool validDisplay(Display const& d) {
+    return (d.mode==Mode::normal || d.mode==Mode::mosaic) &&
+        valid(d.title) && valid(d.message) && (d.mode!=Mode::mosaic || d.message.empty());
+}
 class TextState {
     mutable std::mutex mutex;
-    std::wstring value=Greeting;
+    Display value;
 public:
     std::wstring snapshot() const {
         std::lock_guard lock(mutex);
-        return value;
+        return value.title;
     }
+    Display display() const { std::lock_guard lock(mutex); return value; }
     bool receive(COPYDATASTRUCT const* data) {
-        if (!data || data->dwData!=textMessage || !data->lpData ||
-            data->cbData<sizeof(wchar_t) || data->cbData>(maxUnits+1)*sizeof(wchar_t) ||
-            data->cbData%sizeof(wchar_t)) return false;
-        const auto count=data->cbData/sizeof(wchar_t);
-        std::wstring next(count,L'\0');
+        if (!data || !data->lpData || data->cbData<sizeof(wchar_t) ||
+            data->cbData>(2*maxUnits+3)*sizeof(wchar_t) || data->cbData%sizeof(wchar_t)) return false;
+        std::wstring next(data->cbData/sizeof(wchar_t),L'\0');
         std::memcpy(next.data(),data->lpData,data->cbData);
         if (next.back()!=L'\0') return false;
-        next.pop_back();
-        if (!valid(next)) return false;
-        if (next.empty()) next=Greeting;
+        Display decoded;
+        if (data->dwData==textMessage) {
+            next.pop_back();
+            if (!valid(next)) return false;
+            if (!next.empty()) decoded.title=std::move(next);
+        } else if (data->dwData==displayMessage) {
+            if (next.size()<3) return false;
+            decoded.mode=static_cast<Mode>(next[0]);
+            const auto split=next.find(L'\0',1);
+            if (split==std::wstring::npos || split==next.size()-1) return false;
+            decoded.title=next.substr(1,split-1);
+            decoded.message=next.substr(split+1,next.size()-split-2);
+            if (!validDisplay(decoded)) return false;
+        } else return false;
         std::lock_guard lock(mutex);
-        value=std::move(next);
+        value=std::move(decoded);
         return true;
     }
 };
 enum class SendResult { accepted, absent, rejected };
-inline SendResult sendToProcess(DWORD ownerPid,std::wstring_view text) {
-    if (!ownerPid || !valid(text)) return SendResult::rejected;
-    std::wstring payload(text);
-    COPYDATASTRUCT data{textMessage,static_cast<DWORD>((payload.size()+1)*sizeof(wchar_t)),payload.data()};
+inline SendResult sendPayload(DWORD ownerPid,COPYDATASTRUCT& data) {
+    if (!ownerPid) return SendResult::rejected;
     HWND after=nullptr;
     while ((after=FindWindowExW(HWND_MESSAGE,after,windowClass,nullptr))!=nullptr) {
         DWORD pid{};
@@ -67,6 +87,24 @@ inline SendResult sendToProcess(DWORD ownerPid,std::wstring_view text) {
         return ok && result==1 ? SendResult::accepted : SendResult::rejected;
     }
     return SendResult::absent;
+}
+inline SendResult sendToProcess(DWORD ownerPid,std::wstring_view text) {
+    if (!valid(text)) return SendResult::rejected;
+    std::wstring payload(text);
+    COPYDATASTRUCT data{textMessage,static_cast<DWORD>((payload.size()+1)*sizeof(wchar_t)),payload.data()};
+    return sendPayload(ownerPid,data);
+}
+inline SendResult sendDisplay(DWORD ownerPid,Display const& d) {
+    if (!validDisplay(d)) return SendResult::rejected;
+    std::wstring payload(1,static_cast<wchar_t>(d.mode));
+    payload+=d.title; payload+=L'\0'; payload+=d.message;
+    COPYDATASTRUCT data{displayMessage,static_cast<DWORD>((payload.size()+1)*sizeof(wchar_t)),payload.data()};
+    return sendPayload(ownerPid,data);
+}
+inline SendResult sendDisplay(Display const& d) {
+    DWORD pid{};
+    GetWindowThreadProcessId(FindWindowW(L"Shell_TrayWnd",nullptr),&pid);
+    return pid ? sendDisplay(pid,d) : SendResult::absent;
 }
 inline SendResult sendToTaskbar(std::wstring_view text) {
     DWORD pid{};
