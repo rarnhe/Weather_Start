@@ -159,17 +159,33 @@ int testNativeRich() {
     if (title.Opacity()!=1 || message.Opacity()!=1 || !layout::fits(a,region->area) ||
         !layout::fits(b,region->area) || a.y+a.height>b.y+0.5 ||
         title.FontSize()!=f.title.FontSize() || message.FontSize()!=f.message.FontSize()) return 94;
-    // Empty second argument remains normal; preserve its vertical row slot.
-    const auto titleY=a.y,messageY=b.y;
+    // Each single line centers vertically while retaining its own sampled style.
+    const auto centered=[&](TextBlock const& row) {
+        const auto p=watcher::bounds(row,f.panel);
+        return std::abs(p.y+p.height/2-(region->area.y+region->area.height/2))<=0.5 &&
+            std::abs(p.x-region->area.x)<=0.5;
+    };
     value.message=L"";
     screen.draw(*region,f.weather,value,0); f.layoutAt(320);
     if (!screen.draw(*region,f.weather,value,0) || screen.elements().size()!=4 ||
         title.Opacity()!=1 || message.Opacity()!=0 ||
-        std::abs(watcher::bounds(title,f.panel).y-titleY)>0.5) return 102;
+        !centered(title) || title.Foreground()!=f.title.Foreground() ||
+        title.FontSize()!=f.title.FontSize() || screen.elements()[1].Opacity()!=0 ||
+        screen.elements()[3].Opacity()!=0) return 102;
     value.title=L""; value.message=L"25%";
     screen.draw(*region,f.weather,value,0); f.layoutAt(320);
     if (!screen.draw(*region,f.weather,value,0) || title.Opacity()!=0 || message.Opacity()!=1 ||
-        std::abs(watcher::bounds(message,f.panel).y-messageY)>0.5) return 103;
+        !centered(message) || message.Foreground()!=f.message.Foreground() ||
+        message.FontSize()!=f.message.FontSize() || screen.elements()[1].Opacity()!=0 ||
+        screen.elements()[3].Opacity()!=0) return 103;
+    // Single-line marquee uses the same centered vertical band.
+    value.message=std::wstring(80,L'W');
+    screen.draw(*region,f.weather,value,0); f.layoutAt(320);
+    if (!screen.draw(*region,f.weather,value,0.1) || title.Opacity()!=0 || message.Opacity()!=1) return 104;
+    auto moving=watcher::bounds(message,f.panel);
+    if (std::abs(moving.y+moving.height/2-(region->area.y+region->area.height/2))>0.5 ||
+        message.Clip().as<Media::RectangleGeometry>().Rect().X<=0) return 105;
+    value.message=L"25%";
     value.title=std::wstring(80,L'W');
     screen.draw(*region,f.weather,value,0); f.layoutAt(320);
     if (!screen.draw(*region,f.weather,value,0.1)) { dumpScreen(screen,*region); return 95; }
@@ -181,6 +197,14 @@ int testNativeRich() {
     auto image=screen.element().try_as<Image>();
     if (!image || image.Opacity()!=1 || !layout::fits(watcher::bounds(image,f.panel),region->area) ||
         std::abs(watcher::bounds(image,f.panel).x-region->area.x)>0.5) return 98;
+    // Clear every mode without leaving invisible native peers or a marker.
+    for (auto blank:{weather_ipc::Display{},weather_ipc::Display{weather_ipc::Mode::normal,L"",L""},
+                     weather_ipc::Display{weather_ipc::Mode::mosaic,L"",L""}}) {
+        if (screen.draw(*region,f.weather,blank,0) || !screen.elements().empty() ||
+            f.panel.Children().Size()!=1 || native_peer::hasMarker(f.panel)) return 106;
+        screen.draw(*region,f.weather,value,0); f.layoutAt(320);
+        if (!screen.draw(*region,f.weather,value,0)) return 107;
+    }
     screen.remove();
     if (f.panel.Children().Size()!=1 || f.panel.Width()!=152 || f.panel.MaxWidth()!=152 ||
         f.button.Width()!=216 || f.weather.Width()!=136) return 99;

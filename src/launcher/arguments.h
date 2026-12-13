@@ -18,6 +18,16 @@ inline Command parse(int count,wchar_t const* const* args) {
     if (first.starts_with(L"--")) return {};
     Display value{count==1?Mode::mosaic:Mode::normal,std::wstring(first),
                   count==2?std::wstring(args[1]):std::wstring{}};
+    if (value.empty()) return {Action::startup};
     return {validDisplay(value)?Action::display:Action::invalid,std::move(value)};
+}
+// Startup and explicit empty arguments send the same clear message. Do not
+// merely probe the endpoint: a previous display must also be removed.
+inline weather_ipc::SendResult send(DWORD pid,Command const& command) {
+    using namespace weather_ipc;
+    if (command.action!=Action::startup && command.action!=Action::display) return SendResult::rejected;
+    if (!pid) return SendResult::absent;
+    if (command.action==Action::startup) return sendToProcess(pid,L"");
+    return sendDisplay(pid,command.value);
 }
 }

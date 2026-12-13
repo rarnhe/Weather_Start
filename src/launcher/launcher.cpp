@@ -99,8 +99,7 @@ int wmain(int argc,wchar_t** argv){
         return startupCode==0;
     };
     auto send=[&] {
-        if (!text) return findEndpoint(taskbarPid()) ? SendResult::accepted : SendResult::absent;
-        return sendDisplay(command.value);
+        return launcher_cli::send(taskbarPid(),command);
     };
     const auto result=deliverWithStartup(send,start);
     return finish(result,startupCode,text);

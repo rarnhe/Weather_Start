@@ -33,7 +33,8 @@ inline bool valid(std::wstring_view value) {
 enum class Mode : wchar_t { nativeText=0, normal=1, mosaic=2 };
 struct Display {
     Mode mode=Mode::nativeText;
-    std::wstring title=Greeting, message;
+    std::wstring title, message;
+    bool empty() const { return title.empty() && message.empty(); }
     bool operator==(Display const&) const = default;
 };
 inline bool validDisplay(Display const& d) {
@@ -59,7 +60,7 @@ public:
         if (data->dwData==textMessage) {
             next.pop_back();
             if (!valid(next)) return false;
-            if (!next.empty()) decoded.title=std::move(next);
+            decoded.title=std::move(next);
         } else if (data->dwData==displayMessage) {
             if (next.size()<3) return false;
             decoded.mode=static_cast<Mode>(next[0]);

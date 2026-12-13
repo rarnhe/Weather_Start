@@ -157,9 +157,14 @@ private:
         if (!lastContent || *lastContent!=value) { sensor.rediscover(); lastContent=value; }
         bool shown=false;
         std::wstring status,detail;
-        // Only default/WST1 use main's native TextBlock path.
+        // Empty state owns no visual peers; keep the watcher and receiver alive.
+        if (value.empty()) {
+            screen.remove();
+            baseline.remove();
+            status=L"no display text";
+        // Nonempty WST1 uses main's native TextBlock path.
         // No watcher precondition. P1 rich modes use separate native peers.
-        if (value.mode==weather_ipc::Mode::nativeText) {
+        } else if (value.mode==weather_ipc::Mode::nativeText) {
             screen.remove();
             if (!baseline.intact(parts.panel,parts.grid)) baseline.install(parts.panel,parts.grid,value.title);
             baseline.update(value.title);

@@ -32,6 +32,7 @@ public:
         normalView.reset(); mosaicView.reset(); content.reset(); mode.reset(); styleAt={};
     }
     bool draw(watcher::Region const& region,Grid const& weather,weather_ipc::Display const& value,double dt) {
+        if (value.empty()) { remove(); reason=L"no display text"; return false; }
         uint32_t weatherIndex{};
         if (!region.host || !region.host.Children().IndexOf(weather,weatherIndex)) {
             reason=L"weather is not a sibling"; hide(); return false;

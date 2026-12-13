@@ -66,7 +66,8 @@ public:
         }
         scroll.reset(); configured=true;
     }
-    double lineHeight() const { return height; }
+    // Empty rows consume no vertical space; the remaining row keeps its own style.
+    double lineHeight() const { return empty?0:height; }
     bool draw(watcher::Region const& region,double y,double dt) {
         if (empty) { native_peer::hide(first); native_peer::hide(second); return true; }
         if (!layout::validSize(width,height)) return false;

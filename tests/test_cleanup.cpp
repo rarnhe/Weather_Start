@@ -36,7 +36,7 @@ int testText() {
     if (sendToProcess(pid,L"test")!=SendResult::absent) return 10;
     std::atomic_uint calls{};
     auto runtime=cleanup::Runtime::subscribe(1,[&] { return countClose(calls,false); });
-    if (runtime->displayText()!=Greeting || runtime->display().mode!=Mode::nativeText) return 11;
+    if (!runtime->displayText().empty() || runtime->display()!=Display{}) return 11;
     // Real cross-process WM_COPYDATA: the child sends to the parent's receiver.
     wchar_t exe[32768]{};
     const DWORD len=GetModuleFileNameW(nullptr,exe,32768);
@@ -82,7 +82,20 @@ int testText() {
     COPYDATASTRUCT invalidMode{displayMessage,sizeof(nativeWire),nativeWire};
     if (!SendMessageTimeoutW(endpoint,WM_COPYDATA,0,reinterpret_cast<LPARAM>(&invalidMode),SMTO_ABORTIFHUNG,2000,&ack) ||
         ack!=0 || runtime->display()!=lower) return 23;
-    if (sendToProcess(pid,L"")!=SendResult::accepted || runtime->display()!=Display{}) return 16;
+    if (sendToProcess(pid,L"")!=SendResult::accepted || runtime->display()!=Display{} || !runtime->display().empty()) return 16;
+    // Real receiver: no-argument and empty-argument CLI paths both clear
+    // existing text without stopping the endpoint or reattaching.
+    const wchar_t* emptyArg[]={L""};
+    const wchar_t* emptyPair[]={L"",L""};
+    for (auto command:{launcher_cli::parse(0,nullptr),launcher_cli::parse(1,emptyArg),launcher_cli::parse(2,emptyPair)}) {
+        if (sendDisplay(pid,mosaic)!=SendResult::accepted ||
+            launcher_cli::send(pid,command)!=SendResult::accepted ||
+            runtime->display()!=Display{} || !findEndpoint(pid) || runtime->stopping()) return 24;
+    }
+    for (auto blank:{Display{Mode::mosaic,L"",L""},Display{Mode::normal,L"",L""}}) {
+        if (sendDisplay(pid,blank)!=SendResult::accepted || !runtime->display().empty()) return 25;
+    }
+    if (sendDisplay(pid,upper)!=SendResult::accepted || runtime->display()!=upper) return 26;
     if (cleanup::request(pid)!=cleanup::Result::removed || calls!=1 ||
         sendToProcess(pid,L"late")!=SendResult::absent) return 17;
     return 0;
@@ -100,8 +113,9 @@ int testArguments() {
     auto upper=parseList({L"CPU",L""}),lower=parseList({L"",L"正常"}),blank=parseList({L""}),both=parseList({L"",L""});
     if (upper.action!=Action::display || upper.value!=Display{Mode::normal,L"CPU",L""} ||
         lower.action!=Action::display || lower.value!=Display{Mode::normal,L"",L"正常"} ||
-        blank.action!=Action::display || blank.value!=Display{Mode::mosaic,L"",L""} ||
-        both.action!=Action::display || both.value!=Display{Mode::normal,L"",L""}) return 42;
+        blank.action!=Action::startup || blank.value!=Display{} ||
+        both.action!=Action::startup || both.value!=Display{} ||
+        parseList({}).value!=Display{} || !Display{}.empty()) return 42;
     for (auto option:{L"--text",L"--normal",L"--mosaic",L"--unknown-option",L"--self-test"})
         if (parseList({option,L"x"}).action!=Action::usage) return 43;
     if (parseList({L"a",L"b",L"c"}).action!=Action::usage ||
@@ -139,7 +153,10 @@ int testStartup() {
     if (result!=SendResult::accepted || starts!=3 || !runtime || runtime->display()!=normal) return 34;
     if (deliverWithStartup([&]{return sendDisplay(pid,mosaic);},start)!=SendResult::accepted ||
         starts!=3 || runtime->display()!=mosaic) return 35;
+    if (deliverWithStartup([&]{return launcher_cli::send(pid,launcher_cli::parse(0,nullptr));},start)!=SendResult::accepted ||
+        starts!=3 || runtime->display()!=Display{}) return 37;
     if (cleanup::request(pid)!=cleanup::Result::removed || calls!=1 || findEndpoint(pid)) return 36;
+    if (launcher_cli::send(pid,launcher_cli::parse(0,nullptr))!=SendResult::absent) return 38;
     return 0;
 }
 int main(int argc,char** argv) {
