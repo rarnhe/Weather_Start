@@ -73,13 +73,20 @@ public:
         auto row=region;
         row.area.y=y; row.area.height=height;
         // Do not advance until both native copies have received their new layout.
+        // TextBlock ActualWidth/Height report fractional glyph metrics even
+        // when Width/Height are integral. Allow the natural sub-DIP rounding,
+        // but do not accept an old or substantially constrained arrangement.
         for (auto const& t:{first,second}) {
-            if (std::abs(t.ActualWidth()-width)>0.5 || std::abs(t.ActualHeight()-height)>0.5) return false;
+            if (!layout::validSize(t.ActualWidth(),t.ActualHeight()) ||
+                std::abs(t.ActualWidth()-width)>1.0 || std::abs(t.ActualHeight()-height)>1.0) return false;
         }
-        const bool moving=scroll.advance(width,row.area.width,dt);
-        const bool a=native_peer::placeClipped(first,row,row.area.x-scroll.offset,y,width,height);
+        const double actualWidth=first.ActualWidth();
+        const bool moving=scroll.advance(actualWidth,row.area.width,dt);
+        const bool a=native_peer::placeClipped(first,row,row.area.x-scroll.offset,
+            y+(height-first.ActualHeight())/2,actualWidth,first.ActualHeight());
         bool b=true;
-        if (moving) b=native_peer::placeClipped(second,row,row.area.x+width+Marquee::gap-scroll.offset,y,width,height);
+        if (moving) b=native_peer::placeClipped(second,row,row.area.x+actualWidth+Marquee::gap-scroll.offset,
+            y+(height-second.ActualHeight())/2,second.ActualWidth(),second.ActualHeight());
         else native_peer::hide(second);
         return a && b;
     }
