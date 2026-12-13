@@ -66,7 +66,11 @@ int testDiscovery() {
             <<L" panel name="<<f.panel.Name().c_str()<<L" grid name="<<f.weather.Name().c_str()<<L"\n";
         return 84;
     }
-    if (discovery::target(f.weather)!=f.button || discovery::target(f.panel)!=f.button ||
+    // Desktop XAML can expose Children before either Parent API is populated.
+    // Direct candidate resolution is opportunistic; the root scan above MUST
+    // find the exact button even when both direct lookups return null.
+    auto fromGrid=discovery::target(f.weather),fromPanel=discovery::target(f.panel);
+    if ((fromGrid && fromGrid!=f.button) || (fromPanel && fromPanel!=f.button) ||
         discovery::parts(f.button).grid!=f.weather) return 85;
     retry.scanned(now+std::chrono::seconds(1),true);
     if (retry.due(now+std::chrono::hours(1))) return 86;
