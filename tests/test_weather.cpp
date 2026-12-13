@@ -1,4 +1,4 @@
-#include "../src/ui/geometry/weather_state.h"
+#include "../src/ui/watcher/weather_state.h"
 #include "../src/ui/mosaic/columns.h"
 #include "../src/ui/normal/marquee.h"
 #include <iostream>
@@ -14,6 +14,9 @@ int main(int argc, char** argv) {
         if (clearGap({100,4,136,40},{0,4,48,40},{0,0,136,48},{0,0,320,48}) ||
             clearGap({0,4,136,40},{120,4,48,40},{0,0,136,48},{0,0,320,48}) ||
             clearGap({0,4,136,40},{240,50,48,40},{0,0,136,48},{0,0,320,48})) return 21;
+        auto plan=panelPlan({4,4,136,40},{240,4,48,40},{0,0,136,48});
+        if (!plan || plan->gap!=100 || plan->width!=240 ||
+            panelPlan({0,4,136,40},{120,4,48,40},{0,0,136,48})) return 32;
         auto clipped=intersect(*gap,{150,0,40,48});
         return clipped && clipped->x==150 && clipped->width==40?0:22;
     }

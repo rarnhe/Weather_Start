@@ -1,6 +1,6 @@
 #pragma once
 #include "marquee.h"
-#include "../geometry/gap_sensor.h"
+#include "../watcher/gap_sensor.h"
 #include <winrt/Windows.UI.Xaml.Media.h>
 #include <limits>
 #include <vector>

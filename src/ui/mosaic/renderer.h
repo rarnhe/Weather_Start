@@ -1,6 +1,6 @@
 #pragma once
 #include "raster.h"
-#include "../geometry/gap_sensor.h"
+#include "../watcher/gap_sensor.h"
 #include <winrt/Windows.UI.Xaml.Media.Imaging.h>
 #include <winrt/Windows.Storage.Streams.h>
 #include <cstring>

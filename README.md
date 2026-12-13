@@ -73,7 +73,7 @@ GitHub Actions 分别测试 GCC 和 MSVC 的模块化及整合模式；模块化
 
 ## 6. 实时显示区域与两种模式
 
-UI 分为 geometry（测量）、normal（两行文字）、mosaic（点阵）。在同一 XAML 树中定位 StartButton，取天气 ContentGrid 右边缘到开始按钮左边缘的距离，与共同 Grid 和祖先显式裁剪相交。每 50ms 采样，识别 AutomationId=StartButton；若找不到开始按钮或共同 Grid，则回退到主分支原生天气父 Panel，在实测天气按钮范围内放置显示屏；已知开始按钮边界时不越过该边界，空间不足则隐藏，不修改原天气栏宽度或任务栏列定义。Canvas 不参与内容尺寸计算，不截获鼠标；卸载移除自己的 Canvas。不同 Windows 版本可能使用不同私有名称，需要真实 Explorer 验证。
+UI 分为 watcher（边界测量、原生父容器宽度管理）、normal（两行文字）、mosaic（点阵）。收到新文字时重新发现 StartButton，随后每 50ms 采样。在同一 XAML 树中取天气 ContentGrid 右边缘到开始按钮左边缘的距离，将原生 ExperienceToggleButtonRootPanel 的 Width 设置为天气卡片宽度 + 间距（含原有左侧偏移），等待实际布局完成。两种显示均为 ContentGrid 的同级 Canvas，不再挂载到共同 Grid；不修改天气卡片自身或任务栏列定义。若未找到开始按钮，不扩大容器，仅使用原有实测空间；空间不足或祖先裁剪则隐藏。卸载、模板重建、无间距时恢复原 Width（包括 Auto/未设置），不覆盖绑定或系统后续写入。Canvas 不截获鼠标。不同 Windows 版本可能使用不同私有名称，需要真实 Explorer 验证。
 
     Weather_Start.exe --normal "Title" "Message"
     Weather_Start.exe --mosaic "你好 Windows"

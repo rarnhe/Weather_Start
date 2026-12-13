@@ -53,3 +53,18 @@ inline std::optional<Box> intersect(Box a,Box b) {
     return Box{x,y,r-x,d-y};
 }
 }
+
+namespace layout {
+struct PanelPlan { double width,gap; };
+inline std::optional<PanelPlan> panelPlan(Box weather,Box start,Box band) {
+    if (!validSize(weather.width,weather.height) || !validSize(start.width,start.height) ||
+        !validSize(band.width,band.height)) return {};
+    for (auto b:{weather,start,band}) if (!std::isfinite(b.x)||!std::isfinite(b.y)) return {};
+    if (weather.y+weather.height<=start.y || start.y+start.height<=weather.y) return {};
+    const double gap=start.x-weather.x-weather.width;
+    // Include any native leading inset, rather than assuming the card starts at x=0.
+    const double width=weather.x+weather.width+gap;
+    if (!positive(gap)||!positive(width)) return {};
+    return PanelPlan{width,gap};
+}
+}

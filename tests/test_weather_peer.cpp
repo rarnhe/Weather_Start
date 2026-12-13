@@ -9,7 +9,7 @@ using namespace winrt::Windows::UI::Xaml::Controls;
 struct Fixture {
     HWND window{};
     Hosting::DesktopWindowXamlSource island;
-    Grid root,button,weather,start;
+    Grid root,button,panel,weather,start;
     TextBlock title,message;
     Fixture() {
         window=CreateWindowExW(0,L"STATIC",L"Weather_Start XAML layout test",WS_POPUP,0,0,400,80,
@@ -21,16 +21,19 @@ struct Fixture {
         winrt::check_hresult(native->get_WindowHandle(&child));
         winrt::check_bool(SetWindowPos(child,nullptr,0,0,400,80,SWP_NOZORDER|SWP_NOACTIVATE|SWP_SHOWWINDOW));
         root.Width(320); root.Height(48);
-        button.Width(136); button.Height(48); button.HorizontalAlignment(HorizontalAlignment::Left);
+        button.Height(48); button.HorizontalAlignment(HorizontalAlignment::Left);
         start.Name(L"LaunchListButton"); Automation::AutomationProperties::SetAutomationId(start,L"StartButton"); start.Width(48); start.Height(40);
         start.HorizontalAlignment(HorizontalAlignment::Right);
-        weather.Width(136); weather.Height(40);
+        panel.Name(L"ExperienceToggleButtonRootPanel"); panel.Width(136);
+        panel.HorizontalAlignment(HorizontalAlignment::Left);
+        weather.Name(L"AugmentedEntryPointContentGrid"); weather.Width(136); weather.Height(40);
+        weather.HorizontalAlignment(HorizontalAlignment::Left);
         StackPanel stack;
         title.Text(L"23°C"); title.FontSize(14); title.Foreground(Media::SolidColorBrush({255,255,255,255}));
         message.Text(L"Sunny"); message.FontSize(11); message.Foreground(Media::SolidColorBrush({255,160,160,160}));
         stack.Children().Append(title); stack.Children().Append(message);
         weather.Children().Append(stack);
-        button.Children().Append(weather);
+        panel.Children().Append(weather); button.Children().Append(panel);
         root.Children().Append(button); root.Children().Append(start);
         island.Content(root);
         layoutAt(320);
@@ -50,41 +53,61 @@ int testRaster() {
 int testPeerFallback() {
     Fixture f;
     f.start.Visibility(Visibility::Collapsed);
-    f.button.Width(216);
+    f.panel.Width(216);
     f.weather.HorizontalAlignment(HorizontalAlignment::Left);
     f.layoutAt(320);
     geometry::GapSensor sensor;
     display::Screen screen;
-    auto region=sensor.sample(f.weather,f.button,f.root,f.button);
-    if (!region || !region->peer || region->host!=f.button || std::abs(region->area.width-78)>1) return 50;
-    auto before=geometry::bounds(f.weather,f.button);
+    auto region=sensor.sample(f.weather,f.button,f.root,f.panel);
+    if (!region || region->host!=f.panel || std::abs(region->area.width-80)>1) return 50;
+    auto before=geometry::bounds(f.weather,f.panel);
     weather_ipc::Display value{weather_ipc::Mode::normal,L"Title",L"Message"};
     screen.draw(*region,f.weather,value,0);
     f.layoutAt(320);
     if (!screen.draw(*region,f.weather,value,0) || screen.element().Opacity()!=1) return 51;
-    auto placed=geometry::bounds(screen.element(),f.button);
+    auto placed=geometry::bounds(screen.element(),f.panel);
     if (std::abs(placed.x-region->area.x)>0.5 || placed.x<before.x+before.width) return 52;
     value={weather_ipc::Mode::mosaic,L"你好 Windows",L""};
     if (!screen.draw(*region,f.weather,value,0)) return 53;
     f.button.Height(40); f.layoutAt(320);
-    region=sensor.sample(f.weather,f.button,f.root,f.button);
+    region=sensor.sample(f.weather,f.button,f.root,f.panel);
     if (!region) return 54;
     screen.draw(*region,f.weather,value,0);
     f.layoutAt(320);
     if (!screen.draw(*region,f.weather,value,0)) return 55;
     screen.remove();
     f.layoutAt(320);
-    if (f.button.Children().Size()!=1 || f.weather.Children().Size()!=1) return 56;
-    f.button.Width(136); f.layoutAt(320);
-    if (sensor.sample(f.weather,f.button,f.root,f.button)) return 57;
+    if (f.panel.Children().Size()!=1 || f.weather.Children().Size()!=1) return 56;
+    f.panel.Width(136); f.layoutAt(320);
+    if (sensor.sample(f.weather,f.button,f.root,f.panel)) return 57;
+    return 0;
+}
+int testWidthRestore() {
+    Fixture f;
+    f.panel.ClearValue(FrameworkElement::WidthProperty());
+    f.layoutAt(320);
+    geometry::GapSensor sensor;
+    sensor.sample(f.weather,f.button,f.root,f.panel);
+    if (f.panel.Width()!=272) return 63;
+    sensor.reset();
+    if (f.panel.ReadLocalValue(FrameworkElement::WidthProperty())!=DependencyProperty::UnsetValue()) return 64;
+    f.panel.Width(136);
+    f.layoutAt(320);
+    sensor.sample(f.weather,f.button,f.root,f.panel);
+    f.panel.Width(180); // Native change must not be overwritten by cleanup.
+    sensor.reset();
+    if (f.panel.Width()!=180) return 65;
     return 0;
 }
 int exercise(std::string_view scenario) {
     Fixture f;
     geometry::GapSensor sensor;
     display::Screen screen;
-    auto region=sensor.sample(f.weather,f.button,f.root);
-    if (!region || region->host!=f.root || std::abs(region->area.width-136)>1) {
+    auto region=sensor.sample(f.weather,f.button,f.root,f.panel);
+    if (f.panel.Width()!=272 || sensor.measuredGap()!=136) return 60;
+    f.layoutAt(320);
+    region=sensor.sample(f.weather,f.button,f.root,f.panel);
+    if (!region || region->host!=f.panel || std::abs(region->area.width-136)>1) {
         auto w=geometry::bounds(f.weather,f.root),s=geometry::bounds(f.start,f.root),b=geometry::bounds(f.button,f.root);
         std::wcerr<<L"Gap status="<<sensor.status()<<L" root="<<f.root.ActualWidth()<<L"x"<<f.root.ActualHeight()
             <<L" weather="<<w.x<<L","<<w.y<<L","<<w.width<<L","<<w.height
@@ -110,7 +133,7 @@ int exercise(std::string_view scenario) {
     screen.draw(*region,f.weather,value,0);
     f.layoutAt(320);
     if (!screen.draw(*region,f.weather,value,0) || !screen.element() ||
-        screen.element().IsHitTestVisible() || f.root.Children().Size()!=3) return 11;
+        screen.element().IsHitTestVisible() || f.panel.Children().Size()!=2) return 11;
     auto overlay=screen.element();
     auto viewport=overlay.Children().GetAt(0).as<Canvas>();
     if (viewport.Children().Size()!=4 || !viewport.Clip()) return 12;
@@ -120,13 +143,13 @@ int exercise(std::string_view scenario) {
         title.FontSize()!=f.title.FontSize() || message.FontSize()!=f.message.FontSize() ||
         title.Foreground()!=f.title.Foreground() || message.Foreground()!=f.message.Foreground()) return 13;
     if (scenario=="rebuild") {
-        f.root.Children().RemoveAt(2);
+        f.panel.Children().RemoveAt(1);
         screen.draw(*region,f.weather,value,0);
         f.layoutAt(320);
-        if (!screen.draw(*region,f.weather,value,0) || screen.element()==overlay || f.root.Children().Size()!=3) return 14;
+        if (!screen.draw(*region,f.weather,value,0) || screen.element()==overlay || f.panel.Children().Size()!=2) return 14;
         overlay=screen.element();
         for (int i=0;i<20;++i) if (!screen.draw(*region,f.weather,value,0.05) ||
-            screen.element()!=overlay || f.root.Children().Size()!=3) return 15;
+            screen.element()!=overlay || f.panel.Children().Size()!=2) return 15;
     } else if (scenario=="window") {
         value.title=std::wstring(100,L'W');
         screen.draw(*region,f.weather,value,0);
@@ -148,11 +171,14 @@ int exercise(std::string_view scenario) {
         if (std::none_of(initial.begin(),initial.end(),[](auto v){return v==255;})) return 20;
         if (!screen.draw(*region,f.weather,value,0.1) || std::equal(initial.begin(),initial.end(),bytes)) return 21;
         f.layoutAt(184);
-        if (sensor.sample(f.weather,f.button,f.root)) return 22;
+        if (sensor.sample(f.weather,f.button,f.root,f.panel)) return 22;
+        if (f.panel.Width()!=136) return 61;
         screen.hide();
         if (overlay.Opacity()!=0) return 23;
         f.layoutAt(320);
-        region=sensor.sample(f.weather,f.button,f.root);
+        sensor.sample(f.weather,f.button,f.root,f.panel);
+        f.layoutAt(320);
+        region=sensor.sample(f.weather,f.button,f.root,f.panel);
         if (!region || !screen.draw(*region,f.weather,value,0)) return 24;
         uint32_t index{};
         if (!f.root.Children().IndexOf(f.start,index)) return 28;
@@ -162,20 +188,23 @@ int exercise(std::string_view scenario) {
         replacement.HorizontalAlignment(HorizontalAlignment::Right);
         f.root.Children().Append(replacement);
         f.layoutAt(320);
-        auto updated=sensor.sample(f.weather,f.button,f.root);
-        if (!updated) updated=sensor.sample(f.weather,f.button,f.root);
+        sensor.rediscover();
+        sensor.sample(f.weather,f.button,f.root,f.panel);
+        f.layoutAt(320);
+        auto updated=sensor.sample(f.weather,f.button,f.root,f.panel);
         if (!updated || std::abs(updated->area.width-120)>1) return 29;
     }
-    screen.remove(); screen.remove();
+    screen.remove(); screen.remove(); sensor.reset();
+    if (f.panel.Width()!=136) return 62;
     f.layoutAt(320);
     auto after=geometry::bounds(f.weather,f.root);
-    if (f.root.Children().Size()!=2 || f.weather.Children().Size()!=1 ||
+    if (f.root.Children().Size()!=2 || f.panel.Children().Size()!=1 || f.weather.Children().Size()!=1 ||
         std::abs(before.x-after.x)>0.5 || std::abs(before.width-after.width)>0.5) return 25;
     if (scenario=="remove") {
-        Canvas foreign; foreign.Name(Marker); f.root.Children().Append(foreign);
+        Canvas foreign; foreign.Name(Marker); f.panel.Children().Append(foreign);
         if (screen.draw(*region,f.weather,value,0)) return 26;
         screen.remove();
-        if (f.root.Children().Size()!=3 || f.root.Children().GetAt(2)!=foreign) return 27;
+        if (f.panel.Children().Size()!=2 || f.panel.Children().GetAt(1)!=foreign) return 27;
     }
     return 0;
 }
@@ -184,7 +213,7 @@ int main(int argc,char** argv) {
     try {
         auto manager=Hosting::WindowsXamlManager::InitializeForCurrentThread();
         const std::string_view scenario=argc==2?argv[1]:"collection";
-        const int result=scenario=="raster"?testRaster():scenario=="peer-fallback"?testPeerFallback():exercise(scenario);
+        const int result=scenario=="raster"?testRaster():scenario=="peer-fallback"?testPeerFallback():scenario=="width-restore"?testWidthRestore():exercise(scenario);
         if (result) std::cerr<<"Weather display assertion "<<result<<" failed\n";
         manager.Close(); return result;
     } catch (winrt::hresult_error const& e) {

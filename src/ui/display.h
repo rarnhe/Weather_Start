@@ -1,7 +1,7 @@
 #pragma once
 #include "identity.h"
 #include "../interface/text.h"
-#include "geometry/gap_sensor.h"
+#include "watcher/gap_sensor.h"
 #include "normal/renderer.h"
 #include "mosaic/renderer.h"
 #include <memory>
@@ -11,7 +11,6 @@ using namespace winrt::Windows::UI::Xaml;
 using namespace winrt::Windows::UI::Xaml::Controls;
 class Screen {
     winrt::weak_ref<Panel> parent;
-    bool peer=false;
     const wchar_t* reason=L"not drawn";
     Canvas overlay{nullptr},viewport{nullptr};
     Media::RectangleGeometry clip{nullptr};
@@ -19,17 +18,9 @@ class Screen {
     std::unique_ptr<mosaic::Renderer> mosaicView;
     std::optional<weather_ipc::Display> content;
     std::chrono::steady_clock::time_point styleAt{};
-    void ensure(Panel const& host,bool usePeer) {
+    void ensure(Panel const& host) {
         uint32_t index{};
-        if (parent.get()==host && peer==usePeer && overlay && host.Children().IndexOf(overlay,index)) {
-            if (auto grid=host.try_as<Grid>();grid && !peer) {
-                const auto cols=(std::max)(1u,grid.ColumnDefinitions().Size());
-                const auto rows=(std::max)(1u,grid.RowDefinitions().Size());
-                if (Grid::GetColumnSpan(overlay)!=static_cast<int>(cols)) Grid::SetColumnSpan(overlay,cols);
-                if (Grid::GetRowSpan(overlay)!=static_cast<int>(rows)) Grid::SetRowSpan(overlay,rows);
-            }
-            return;
-        }
+        if (parent.get()==host && overlay && host.Children().IndexOf(overlay,index)) return;
         remove();
         for (auto const& child:host.Children())
             if (auto e=child.try_as<FrameworkElement>();e && e.Name()==Marker) return;
@@ -37,14 +28,9 @@ class Screen {
         overlay.Name(Marker);
         overlay.IsHitTestVisible(false); viewport.IsHitTestVisible(false);
         overlay.Opacity(0);
-        peer=usePeer;
-        overlay.HorizontalAlignment(peer?HorizontalAlignment::Left:HorizontalAlignment::Stretch);
-        overlay.VerticalAlignment(peer?VerticalAlignment::Center:VerticalAlignment::Stretch);
-        if (peer) overlay.RenderTransform(Media::TranslateTransform{});
-        if (auto grid=host.try_as<Grid>();grid && !peer) {
-            Grid::SetColumnSpan(overlay,(std::max)(1u,grid.ColumnDefinitions().Size()));
-            Grid::SetRowSpan(overlay,(std::max)(1u,grid.RowDefinitions().Size()));
-        }
+        overlay.HorizontalAlignment(HorizontalAlignment::Left);
+        overlay.VerticalAlignment(VerticalAlignment::Center);
+        overlay.RenderTransform(Media::TranslateTransform{});
         Canvas::SetZIndex(overlay,100);
         viewport.Clip(clip);
         overlay.Children().Append(viewport);
@@ -67,18 +53,20 @@ public:
         overlay=nullptr; viewport=nullptr; clip=nullptr; parent={}; styleAt={};
     }
     bool draw(geometry::Region const& region,Grid const& weather,weather_ipc::Display const& value,double dt) {
-        ensure(region.host,region.peer);
-        if (!overlay) { reason=L"foreign display marker"; return false; }
-        if (peer) {
-            if (overlay.Width()!=region.area.width) overlay.Width(region.area.width);
-            if (overlay.Height()!=region.area.height) overlay.Height(region.area.height);
+        uint32_t weatherIndex{};
+        if (!region.host || !region.host.Children().IndexOf(weather,weatherIndex)) {
+            reason=L"weather is not a sibling"; hide(); return false;
         }
+        ensure(region.host);
+        if (!overlay) { reason=L"foreign display marker"; return false; }
+        if (overlay.Width()!=region.area.width) overlay.Width(region.area.width);
+        if (overlay.Height()!=region.area.height) overlay.Height(region.area.height);
         // Wait until the overlay has been arranged; no guessed coordinates.
         if (!layout::validSize(overlay.ActualWidth(),overlay.ActualHeight())) {
             reason=L"overlay awaiting arrange"; hide(); return false;
         }
         auto origin=geometry::bounds(overlay,region.host);
-        if (peer) {
+        {
             auto move=overlay.RenderTransform().as<Media::TranslateTransform>();
             const double dx=region.area.x-origin.x,dy=region.area.y-origin.y;
             if (std::abs(dx)>0.125) move.X(move.X()+dx);
