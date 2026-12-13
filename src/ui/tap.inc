@@ -9,9 +9,8 @@ struct Watcher:implements<Watcher,IVisualTreeServiceCallback,non_agile>{
         try {
             std::wstring_view type=e.Type ? e.Type : L"";
             std::wstring_view name=e.Name ? e.Name : L"";
-            const bool candidate=WeatherButton(type) || layout::weatherGrid(name);
+            const bool candidate=discovery::candidate(type,name);
             const bool rootEvent=relation.Parent==0;
-            if (LocalWeather()->observedRoot && !rootEvent && !candidate) return S_OK;
             com_ptr<::IInspectable> raw;
             auto hr=diag->GetIInspectableFromHandle(e.Handle,raw.put());
             if (FAILED(hr)) { LogHr(L"GetIInspectableFromHandle",hr); return S_OK; }
@@ -23,7 +22,7 @@ struct Watcher:implements<Watcher,IVisualTreeServiceCallback,non_agile>{
             if (dispatcher.HasThreadAccess()) {
                 ObserveElement(element,candidate,rootEvent,runtime);
             } else {
-                dispatcher.RunAsync(Windows::UI::Core::CoreDispatcherPriority::Low,
+                dispatcher.RunAsync(Windows::UI::Core::CoreDispatcherPriority::Normal,
                     [weak=make_weak(element),owner=owner,candidate,rootEvent] {
                         try {
                             if (auto active=owner.lock(); active && !active->stopping())

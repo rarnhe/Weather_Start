@@ -2,6 +2,7 @@
 #include "watcher/weather_state.h"
 #include "display.h"
 #include "native_peer.h"
+#include "watcher/discovery.h"
 #include "../unload/cleanup_runtime.h"
 // XAML DLL entry points are exported by CMake for both compilers.
 #include <algorithm>

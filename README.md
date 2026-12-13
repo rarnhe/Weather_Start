@@ -84,3 +84,7 @@ P0：恢复 main 的原生 TextBlock 创建、自然测量及 TranslateTransform
 点阵模式使用 GDI 一次性栅格化每个 Unicode 字符，列优先 uint16_t 的低 10 位表示 10 行。2×2 物理像素白点，行距 2px（40px 点阵区域，48px 时上下各 4px）；横向 2px 空列形成点间距，字符间额外增加一列（2px）。每 100ms 前进一列，循环索引而非移动数组，能完整容纳则不滚动。XAML WriteableBitmap 只在内容、尺寸或滚动帧变化时更新；不创建数千个 XAML Rectangle。高 DPI 下按 RasterizationScale 换算，固定物理像素尺寸。低于 48 物理像素时压缩行距至 1px 或 0px，保留 2×2 白点和 10 行；不足 20px 隐藏。GDI 字体链接支持常见中英文，复杂文字塑形、彩色 emoji 不保证。
 
 新协议 WST2（dwData=0x57535432）：UTF-16 模式码 1=normal、2=mosaic，随后 Title、NUL、Message、NUL；每字段最多 512 UTF-16 单元，mosaic 的 Message 必须为空。C++ 调用 weather_ipc::sendDisplay({weather_ipc::Mode::normal,L"Title",L"Message"})。旧 WST1 不变，空字符串恢复默认。接收成功不等于视觉显示成功。
+
+### P0 控件发现
+
+每个 UI dispatcher 独立记录实际 visual root 与 XamlRoot.Content，取消首次 root 后丢弃普通 Add 的过滤。每 250ms 最多扫描一个待处理根，每根最多 4096 节点、深度 80、6 次退避重试；新的候选或根通知可重新激活。优先匹配原 Taskbar.AugmentedEntryPointButton 类，兼容严格的 ExperienceToggleButtonRootPanel / AugmentedEntryPointContentGrid 直接父子结构。日志 Weather discovery root 包含节点数、候选数、目标数和截断状态，Weather target registered 表示进入布局观察。未修改 P0 原生 TextBlock 定位及原生宽度属性。真实 Explorer 验证仍需本地完成。

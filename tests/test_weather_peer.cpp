@@ -1,5 +1,6 @@
 #include "../src/ui/display.h"
 #include "../src/ui/native_peer.h"
+#include "../src/ui/watcher/discovery.h"
 #include <winrt/Windows.UI.Xaml.Hosting.h>
 #include <windows.ui.xaml.hosting.desktopwindowxamlsource.h>
 #include <iostream>
@@ -44,6 +45,38 @@ struct Fixture {
         root.Width(width); root.Measure({width,48}); root.Arrange({0,0,width,48}); root.UpdateLayout();
     }
 };
+int testDiscovery() {
+    Fixture f;
+    // A root was observed before the weather template existed.
+    f.button.Children().Clear();
+    f.layoutAt(320);
+    auto empty=discovery::scan(f.root);
+    if (!empty.targets.empty() || !empty.visited) return 81;
+    discovery::Retry retry;
+    auto now=discovery::Retry::Clock::now();
+    if (!retry.due(now)) return 82;
+    retry.scanned(now,false);
+    if (retry.due(now) || !retry.due(now+std::chrono::seconds(1))) return 83;
+    f.button.Children().Append(f.panel);
+    f.layoutAt(320);
+    auto late=discovery::scan(f.root);
+    if (late.targets.size()!=1 || late.targets[0]!=f.button || late.named<2) return 84;
+    if (discovery::target(f.weather)!=f.button || discovery::target(f.panel)!=f.button ||
+        discovery::parts(f.button).grid!=f.weather) return 85;
+    retry.scanned(now+std::chrono::seconds(1),true);
+    if (retry.due(now+std::chrono::hours(1))) return 86;
+    f.weather.Name(L"UnrelatedGrid");
+    if (!discovery::scan(f.root).targets.empty()) return 87;
+    f.weather.Name(L"AugmentedEntryPointContentGrid");
+    retry.reset();
+    for (unsigned i=0;i<discovery::Retry::delays.size();++i) {
+        now+=std::chrono::seconds(30);
+        if (!retry.due(now)) return 88;
+        retry.scanned(now,false);
+    }
+    if (retry.due(now+std::chrono::hours(1)) || !discovery::scan(f.root,1).truncated) return 89;
+    return 0;
+}
 int testRaster() {
     auto a=mosaic::encode(L"A"),b=mosaic::encode(L"你好");
     auto lit=[](auto const& cols){return std::any_of(cols.begin(),cols.end(),[](auto c){return c!=0;});};
@@ -249,7 +282,7 @@ int main(int argc,char** argv) {
     try {
         auto manager=Hosting::WindowsXamlManager::InitializeForCurrentThread();
         const std::string_view scenario=argc==2?argv[1]:"collection";
-        const int result=scenario=="raster"?testRaster():scenario=="peer-fallback"?testPeerFallback():scenario=="read-only"?testReadOnlyWatcher():scenario=="native-baseline"?testNativeBaseline():exercise(scenario);
+        const int result=scenario=="discovery"?testDiscovery():scenario=="raster"?testRaster():scenario=="peer-fallback"?testPeerFallback():scenario=="read-only"?testReadOnlyWatcher():scenario=="native-baseline"?testNativeBaseline():exercise(scenario);
         if (result) std::cerr<<"Weather display assertion "<<result<<" failed\n";
         manager.Close(); return result;
     } catch (winrt::hresult_error const& e) {

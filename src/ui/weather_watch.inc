@@ -1,16 +1,5 @@
-struct WeatherParts {
-    Panel panel{nullptr};
-    Grid grid{nullptr};
-};
-WeatherParts FindWeatherParts(FrameworkElement const& button) {
-    for (int i=0; i<Media::VisualTreeHelper::GetChildrenCount(button); ++i) {
-        auto panel=Media::VisualTreeHelper::GetChild(button,i).try_as<Panel>();
-        if (!panel || panel.Name()!=L"ExperienceToggleButtonRootPanel") continue;
-        for (auto const& child : panel.Children())
-            if (auto g=child.try_as<Grid>(); g && layout::weatherGrid(g.Name())) return {panel,g};
-    }
-    return {};
-}
+using WeatherParts=discovery::Parts;
+WeatherParts FindWeatherParts(FrameworkElement const& button) { return discovery::parts(button); }
 void CountCards(DependencyObject const& node, unsigned depth, unsigned& budget, layout::WeatherSample& sample) {
     if (!budget || depth>24) return;
     --budget;
@@ -214,8 +203,10 @@ private:
 };
 struct ThreadWeather {
     std::vector<std::shared_ptr<WeatherWatch>> watches;
-    std::vector<weak_ref<DependencyObject>> roots;
-    bool observedRoot=false;
+    std::vector<discovery::Root> roots;
+    DispatcherTimer discoveryTimer{nullptr};
+    event_token discoveryToken{};
+    size_t rootCursor=0;
 };
 std::shared_ptr<ThreadWeather> const& LocalWeather() {
     static thread_local auto state=std::make_shared<ThreadWeather>();
@@ -230,8 +221,12 @@ Windows::Foundation::IAsyncAction ClearDispatcher(Windows::UI::Core::CoreDispatc
             try { watch->close(); return true; }
             catch (...) { cleared=to_hresult(); LogException(L"Weather teardown"); return false; }
         });
-        state.roots.clear();
-        state.observedRoot=false;
+        if (state.discoveryTimer) {
+            state.discoveryTimer.Stop();
+            if (state.discoveryToken.value) state.discoveryTimer.Tick(state.discoveryToken);
+            state.discoveryTimer=nullptr; state.discoveryToken={};
+        }
+        state.roots.clear(); state.rootCursor=0;
     });
     LogHr(L"Weather UI cleanup",cleared);
     check_hresult(cleared);
