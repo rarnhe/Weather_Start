@@ -30,6 +30,18 @@ inline Grid commonGrid(FrameworkElement const& button,FrameworkElement const& st
     return nullptr;
 }
 inline constexpr wchar_t gapOverlayName[]=L"WeatherStartGapOverlay";
+inline std::optional<Region> sharedGap(Panel const& host,Grid const& weather,
+                                       FrameworkElement const& start,FrameworkElement const& button) {
+    const auto w=bounds(weather,host),s=bounds(start,host),b=bounds(button,host);
+    if (!layout::panelPlan(w,s,b)) return {};
+    auto area=layout::clearGap(w,s,b,{0,0,host.ActualWidth(),host.ActualHeight()});
+    if (!area) return {};
+    const double left=(std::max)(area->x,w.x+w.width+layout::preferredPeerGap);
+    const double right=(std::min)(area->x+area->width,s.x-layout::startClearance);
+    area->x=left;area->width=right-left;
+    if (!layout::validSize(area->width,area->height)) return {};
+    return finishRegion(host,area);
+}
 class GapOverlay {
     layout::GapStability stability;
     winrt::weak_ref<Grid> owner;
@@ -83,28 +95,23 @@ public:
         if (!host || host==panel || !visible(host)) {
             detach();reason=L"shared taskbar Grid unavailable";return {};
         }
+        // Preflight before inserting a child: a narrow/fully clipped gap must
+        // not trigger repeated attach/remove cycles on every 50ms frame.
+        auto original=sensor.sample(weather,button,nullptr,panel);
+        auto candidate=sharedGap(host,weather,edge,button);
+        if (!candidate || (original && candidate->area.width<=original->area.width+0.5)) {
+            detach();reason=L"no additional shared Grid space";return {};
+        }
         if (!ensure(host)) {reason=L"foreign gap overlay";return {};}
         // Re-read live geometry in the actual mount coordinate system.
         // Do not depend on the weather panel's Width or the button's right edge.
         if (!layout::validSize(canvas.ActualWidth(),canvas.ActualHeight())) {
             reason=L"awaiting shared Grid overlay layout";return {};
         }
-        const auto w=bounds(weather,canvas),s=bounds(edge,canvas),b=bounds(button,canvas);
-        auto plan=layout::panelPlan(w,s,b);
-        if (!plan) {detach();stability.reset();reason=L"live gap unavailable";return {};}
-        auto area=layout::clearGap(w,s,b,{0,0,canvas.ActualWidth(),canvas.ActualHeight()});
-        if (area) {
-            const double left=(std::max)(area->x,w.x+w.width+layout::preferredPeerGap);
-            const double right=(std::min)(area->x+area->width,s.x-layout::startClearance);
-            area->x=left;area->width=right-left;
-            if (!layout::validSize(area->width,area->height)) area.reset();
-        }
-        auto region=finishRegion(canvas,area);
+        auto region=sharedGap(canvas,weather,edge,button);
         if (!region) {canvas.Opacity(0);reason=L"shared Grid gap clipped";return {};}
-        // No need to migrate if the new region is not wider than P1.1.
-        auto original=sensor.sample(weather,button,nullptr,panel);
         if (original && region->area.width<=original->area.width+0.5) {
-            detach();reason=L"no additional shared Grid space";return {};
+            canvas.Opacity(0);reason=L"no additional arranged overlay space";return {};
         }
         if (canvas.Opacity()!=1) canvas.Opacity(1);
         region->sharedOverlay=true;

@@ -275,6 +275,10 @@ int testGapOverlay() {
     screen.remove();overlay.reset();overlay.reset();f.layoutAt(320);
     if (f.root.Children().Size()!=2 || f.panel.Children().Size()!=1 || f.panel.Width()!=152 ||
         f.button.Width()!=216 || f.weather.Width()!=136) return 123;
+    // A gap no wider than the original button never creates a Canvas.
+    f.start.Visibility(Visibility::Visible);f.start.Width(104);f.layoutAt(320);sensor.rediscover();
+    for (int i=0;i<8;++i) if (step() || overlay.element() || f.root.Children().Size()!=2) return 126;
+    overlay.reset();f.start.Width(80);f.layoutAt(320);
     // Do not take over another owner's overlay.
     f.start.Visibility(Visibility::Visible);f.layoutAt(320);sensor.rediscover();
     Canvas foreign;foreign.Name(watcher::gapOverlayName);f.root.Children().Append(foreign);
