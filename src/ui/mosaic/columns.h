@@ -4,6 +4,7 @@
 #include <cstddef>
 #include <cmath>
 #include <algorithm>
+#include <utility>
 namespace mosaic {
 using Column=uint16_t;
 inline constexpr unsigned rows=10, dot=2, rowPitch=4, bitmapHeight=rows*rowPitch;
@@ -28,9 +29,9 @@ public:
             const bool changed=head!=0; head=0; elapsed=0; return changed;
         }
         elapsed+=(std::max)(0.0,seconds);
-        const auto steps=static_cast<size_t>(elapsed/0.1);
+        const auto steps=static_cast<size_t>((elapsed+1e-9)/0.1);
         if (!steps) return false;
-        elapsed-=steps*0.1;
+        elapsed=(std::max)(0.0,elapsed-steps*0.1);
         head=(head+steps)%data.size();
         return true;
     }

@@ -38,8 +38,10 @@ public:
     }
     void configure(std::wstring_view value,TextBlock const& sample,bool title,bool light) {
         auto old=first.Text();
+        const auto measured=value.empty()?std::wstring_view(L" "):value;
+        if (first.Visibility()!=Visibility::Visible) first.Visibility(Visibility::Visible);
         for (auto const& t:{first,second}) {
-            if (std::wstring_view(t.Text())!=value) t.Text(winrt::hstring(value));
+            if (std::wstring_view(t.Text())!=measured) t.Text(winrt::hstring(measured));
             if (sample) {
                 if (t.FontFamily()!=sample.FontFamily()) t.FontFamily(sample.FontFamily());
                 if (t.FontSize()!=sample.FontSize()) t.FontSize(sample.FontSize());
@@ -56,9 +58,9 @@ public:
             }
         }
         const float inf=std::numeric_limits<float>::infinity();
-        first.Measure({inf,inf}); second.Measure({inf,inf});
+        first.Measure({inf,inf});
         const auto size=first.DesiredSize();
-        if (old!=first.Text() || std::abs(width-size.Width)>0.125) scroll.reset();
+        if (old!=first.Text() || (!value.empty() && std::abs(width-size.Width)>0.125)) scroll.reset();
         width=size.Width; height=size.Height;
         if (value.empty()) width=0;
     }
