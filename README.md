@@ -73,13 +73,13 @@ GitHub Actions 分别测试 GCC 和 MSVC 的模块化及整合模式；模块化
 
 ## 6. 实时显示区域与两种模式
 
-UI 分为 watcher（边界测量、原生父容器宽度管理）、normal（两行文字）、mosaic（点阵）。收到新文字时重新发现 StartButton，随后每 50ms 采样。在同一 XAML 树中取天气 ContentGrid 右边缘到开始按钮左边缘的距离，将原生 ExperienceToggleButtonRootPanel 的 Width 设置为天气卡片宽度 + 间距（含原有左侧偏移），等待实际布局完成。两种显示均为 ContentGrid 的同级 Canvas，不再挂载到共同 Grid；不修改天气卡片自身或任务栏列定义。若未找到开始按钮，不扩大容器，仅使用原有实测空间；空间不足或祖先裁剪则隐藏。卸载、模板重建、无间距时恢复原 Width（包括 Auto/未设置），不覆盖绑定或系统后续写入。Canvas 不截获鼠标。不同 Windows 版本可能使用不同私有名称，需要真实 Explorer 验证。
+P0：恢复 main 的原生 TextBlock 创建、自然测量及 TranslateTransform 定位。无参数默认“你好。”、--text 和空 Message 的 normal 使用 native_peer.h，直接作为 ContentGrid 同级控件；不依赖 Canvas、StartButton 或 RootPanel.Width。watcher 只读测量 StartButton 间距及建议宽度（日志 Weather watcher），不写任何原生宽度属性。已有双行和点阵 Canvas 使用外层 Button 的实际剩余空间，保留算法和接口，P1 继续适配；不承诺真实 Explorer 已恢复。P2 才重新考虑扩展宽度。
 
     Weather_Start.exe --normal "Title" "Message"
     Weather_Start.exe --mosaic "你好 Windows"
     Weather_Start.exe --text "你好。"
 
-普通模式从天气卡片可见 TextBlock 分别采样上、下行的字体、字号、字重、颜色，缺失时按主题使用主/次文字回退。每行独立测量，超宽才以 24 DIP/s 循环滚动，短文字静止。旧 --text 映射到 Title，Message 为空。
+普通模式从天气卡片可见 TextBlock 分别采样上、下行的字体、字号、字重、颜色，缺失时按主题使用主/次文字回退。每行独立测量，超宽才以 24 DIP/s 循环滚动，短文字静止。旧 --text 映射到 Title，Message 为空，P0 使用原生单行 TextBlock，不启用跑马灯。
 
 点阵模式使用 GDI 一次性栅格化每个 Unicode 字符，列优先 uint16_t 的低 10 位表示 10 行。2×2 物理像素白点，行距 2px（40px 点阵区域，48px 时上下各 4px）；横向 2px 空列形成点间距，字符间额外增加一列（2px）。每 100ms 前进一列，循环索引而非移动数组，能完整容纳则不滚动。XAML WriteableBitmap 只在内容、尺寸或滚动帧变化时更新；不创建数千个 XAML Rectangle。高 DPI 下按 RasterizationScale 换算，固定物理像素尺寸。低于 48 物理像素时压缩行距至 1px 或 0px，保留 2×2 白点和 10 行；不足 20px 隐藏。GDI 字体链接支持常见中英文，复杂文字塑形、彩色 emoji 不保证。
 

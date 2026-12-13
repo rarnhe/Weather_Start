@@ -93,67 +93,33 @@ inline std::optional<Region> finishRegion(Panel const& host,std::optional<layout
     if (!layout::validSize(region->width,region->height)) return {};
     return Region{host,*region,scale};
 }
-// Own only the Width local value. Do not overwrite a binding or restore over
-// a subsequent change made by the native taskbar. Unset and explicit Auto
-// (NaN) are distinct and must be restored exactly.
-class PanelWidth {
-    winrt::weak_ref<Panel> owner;
-    winrt::Windows::Foundation::IInspectable original{nullptr};
-    std::optional<double> applied;
-public:
-    void restore() {
-        if (auto panel=owner.get();panel && applied && panel.Width()==*applied) {
-            if (original==DependencyProperty::UnsetValue()) panel.ClearValue(FrameworkElement::WidthProperty());
-            else panel.SetValue(FrameworkElement::WidthProperty(),original);
-        }
-        owner={}; original=nullptr; applied.reset();
-    }
-    bool set(Panel const& panel,double width) {
-        if (owner.get()!=panel) restore();
-        if (applied && panel.Width()!=*applied) { owner={}; original=nullptr; applied.reset(); }
-        if (std::abs(panel.Width()-width)<0.125) return true;
-        if (!applied) {
-            if (panel.GetBindingExpression(FrameworkElement::WidthProperty())) return false;
-            auto local=panel.ReadLocalValue(FrameworkElement::WidthProperty());
-            if (local!=DependencyProperty::UnsetValue()) {
-                try { (void)winrt::unbox_value<double>(local); }
-                catch (...) { return false; }
-            }
-            original=local; owner=winrt::make_weak(panel);
-        }
-        panel.Width(width);
-        applied=width;
-        return true;
-    }
-};
+// Read-only observation. The StartButton is advisory, not a display prerequisite.
 class GapSensor {
     winrt::weak_ref<FrameworkElement> start;
     winrt::weak_ref<DependencyObject> root;
-    PanelWidth width;
     std::chrono::steady_clock::time_point retry{};
     const wchar_t* reason=L"not sampled";
+    const wchar_t* observation=L"StartButton not sampled";
     double requested=0, measured=0;
 public:
-    void reset() { width.restore(); start={}; root={}; retry={}; requested=measured=0; }
+    void reset() { start={}; root={}; retry={}; requested=measured=0; observation=L"StartButton not sampled"; }
     void rediscover() { start={}; retry={}; }
     const wchar_t* status() const { return reason; }
-    double requestedWidth() const { return requested; }
+    const wchar_t* observationStatus() const { return observation; }
+    double requestedWidth() const { return requested; } // diagnostic only
     double measuredGap() const { return measured; }
-    std::optional<Region> sample(Grid const& weather,FrameworkElement const& button,UIElement rootHint=nullptr,
-                                 Panel panel=nullptr) {
+    void observe(Grid const& weather,FrameworkElement const& button,UIElement rootHint=nullptr,Panel panel=nullptr) {
         requested=measured=0;
-        if (!weather || !button || !visible(weather)) { width.restore(); reason=L"weather not visible"; return {}; }
+        observation=L"StartButton unavailable";
+        if (!weather || !button || !visible(weather)) return;
         if (!panel) panel=parent(weather).try_as<Panel>();
-        uint32_t index{};
-        if (!panel || !visible(panel) || !panel.Children().IndexOf(weather,index)) {
-            width.restore(); reason=L"native weather panel unavailable"; return {};
-        }
+        if (!panel) return;
         auto visualRoot=rootOf(weather);
         if (!rootHint) if (auto xr=button.XamlRoot()) rootHint=xr.Content();
         if (rootHint) visualRoot=rootHint;
         auto rootUi=visualRoot.try_as<UIElement>();
         auto now=std::chrono::steady_clock::now();
-        if (root.get()!=visualRoot) { reset(); root=winrt::make_weak(visualRoot); }
+        if (root.get()!=visualRoot) { reset(); root=winrt::make_weak(visualRoot); observation=L"StartButton unavailable"; }
         auto edge=start.get();
         if (edge && (!visible(edge) || !ancestor(edge,visualRoot) ||
             (button.XamlRoot() && edge.XamlRoot()!=button.XamlRoot()))) {
@@ -165,41 +131,28 @@ public:
             findStart(visualRoot,rootUi,bounds(weather,rootUi),edge,distance,budget);
             if (edge) start=winrt::make_weak(edge);
         }
+        if (!edge) return;
+        auto plan=layout::panelPlan(bounds(weather,panel),bounds(edge,panel),bounds(button,panel));
+        if (!plan) { observation=L"no clear StartButton gap"; return; }
+        requested=plan->width; measured=plan->gap;
+        observation=L"StartButton gap measured (read-only)";
+    }
+    // Existing richer renderers may use the original button's actual space.
+    // No StartButton lookup or Width mutation in this path.
+    std::optional<Region> sample(Grid const& weather,FrameworkElement const& button,UIElement=nullptr,
+                                 Panel panel=nullptr) {
+        if (!weather || !button || !visible(weather)) { reason=L"weather not visible"; return {}; }
+        if (!panel) panel=parent(weather).try_as<Panel>();
+        uint32_t index{};
+        if (!panel || !visible(panel) || !panel.Children().IndexOf(weather,index)) {
+            reason=L"native weather panel unavailable"; return {};
+        }
         const auto w=bounds(weather,panel), b=bounds(button,panel);
-        if (!layout::validSize(w.width,w.height) || !layout::validSize(b.width,b.height)) {
-            reason=L"weather geometry awaiting layout"; return {};
-        }
-        const double left=w.x+w.width;
-        double right=panel.ActualWidth();
-        if (edge) {
-            const auto s=bounds(edge,panel);
-            auto plan=layout::panelPlan(w,s,b);
-            if (!plan) { width.restore(); reason=L"no clear StartButton gap"; return {}; }
-            requested=plan->width; measured=plan->gap;
-            // Width is expressed in the native panel's DIP coordinate space.
-            // Never extend past the measured start edge, including MaxWidth.
-            const double target=(std::min)(requested,panel.MaxWidth());
-            if (!layout::positive(target) || target<panel.MinWidth()) {
-                width.restore(); reason=L"native panel width constraints"; return {};
-            }
-            if (!width.set(panel,target)) { reason=L"native panel Width is bound"; return {}; }
-            if (std::abs(panel.ActualWidth()-target)>0.5) {
-                reason=L"native panel awaiting requested width"; return {};
-            }
-            right=(std::min)(panel.ActualWidth(),s.x);
-            reason=L"measured StartButton gap in native weather panel";
-        } else {
-            // No verified StartButton: restore any expansion and use only
-            // existing native space, never invent a new boundary.
-            width.restore();
-            right=(std::min)(panel.ActualWidth(),b.x+b.width);
-            measured=right-left;
-            reason=L"measured original weather peer gap";
-        }
-        const double top=(std::max)(0.0,b.y),bottom=(std::min)(panel.ActualHeight(),b.y+b.height);
-        if (!layout::validSize(right-left,bottom-top)) { reason=L"no native weather peer space"; return {}; }
-        auto region=finishRegion(panel,layout::Box{left,top,right-left,bottom-top});
-        if (!region) reason=L"native weather peer clipped";
+        if (!layout::fits(w,b)) { reason=L"weather geometry awaiting layout"; return {}; }
+        const double left=w.x+w.width, right=b.x+b.width;
+        if (!layout::validSize(right-left,b.height)) { reason=L"no native button peer space"; return {}; }
+        auto region=finishRegion(panel,layout::Box{left,b.y,right-left,b.height});
+        reason=region?L"measured original button peer gap":L"native weather peer clipped";
         return region;
     }
 };

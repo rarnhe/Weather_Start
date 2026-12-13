@@ -1,4 +1,5 @@
 #include "../src/ui/display.h"
+#include "../src/ui/native_peer.h"
 #include <winrt/Windows.UI.Xaml.Hosting.h>
 #include <windows.ui.xaml.hosting.desktopwindowxamlsource.h>
 #include <iostream>
@@ -21,7 +22,7 @@ struct Fixture {
         winrt::check_hresult(native->get_WindowHandle(&child));
         winrt::check_bool(SetWindowPos(child,nullptr,0,0,400,80,SWP_NOZORDER|SWP_NOACTIVATE|SWP_SHOWWINDOW));
         root.Width(320); root.Height(48);
-        button.Height(48); button.HorizontalAlignment(HorizontalAlignment::Left);
+        button.Width(272); button.Height(48); button.HorizontalAlignment(HorizontalAlignment::Left);
         start.Name(L"LaunchListButton"); Automation::AutomationProperties::SetAutomationId(start,L"StartButton"); start.Width(48); start.Height(40);
         start.HorizontalAlignment(HorizontalAlignment::Right);
         panel.Name(L"ExperienceToggleButtonRootPanel"); panel.Width(136);
@@ -53,7 +54,7 @@ int testRaster() {
 int testPeerFallback() {
     Fixture f;
     f.start.Visibility(Visibility::Collapsed);
-    f.panel.Width(216);
+    f.button.Width(216);
     f.weather.HorizontalAlignment(HorizontalAlignment::Left);
     f.layoutAt(320);
     watcher::GapSensor sensor;
@@ -78,25 +79,58 @@ int testPeerFallback() {
     screen.remove();
     f.layoutAt(320);
     if (f.panel.Children().Size()!=1 || f.weather.Children().Size()!=1) return 56;
-    f.panel.Width(136); f.layoutAt(320);
+    f.button.Width(136); f.layoutAt(320);
     if (sensor.sample(f.weather,f.button,f.root,f.panel)) return 57;
     return 0;
 }
-int testWidthRestore() {
+int testReadOnlyWatcher() {
     Fixture f;
+    watcher::GapSensor sensor;
+    f.panel.MaxWidth(136);
+    sensor.observe(f.weather,f.button,f.root,f.panel);
+    if (f.panel.Width()!=136 || sensor.measuredGap()!=136 || sensor.requestedWidth()!=272) return 63;
     f.panel.ClearValue(FrameworkElement::WidthProperty());
     f.layoutAt(320);
-    watcher::GapSensor sensor;
-    sensor.sample(f.weather,f.button,f.root,f.panel);
-    if (f.panel.Width()!=272) return 63;
-    sensor.reset();
+    sensor.observe(f.weather,f.button,f.root,f.panel);
     if (f.panel.ReadLocalValue(FrameworkElement::WidthProperty())!=DependencyProperty::UnsetValue()) return 64;
-    f.panel.Width(136);
-    f.layoutAt(320);
-    sensor.sample(f.weather,f.button,f.root,f.panel);
-    f.panel.Width(180); // Native change must not be overwritten by cleanup.
+    f.panel.Width(120);
     sensor.reset();
-    if (f.panel.Width()!=180) return 65;
+    if (f.panel.Width()!=120) return 65;
+    return 0;
+}
+int testNativeBaseline() {
+    Fixture f;
+    f.start.Visibility(Visibility::Collapsed);
+    f.button.Width(216);
+    f.panel.MaxWidth(136);
+    f.layoutAt(320);
+    watcher::GapSensor sensor;
+    native_peer::Attachment peer;
+    if (!peer.install(f.panel,f.weather) || !peer.text() || peer.text().Text()!=Greeting) return 70;
+    f.layoutAt(320);
+    if (native_peer::position(peer.text(),f.panel,f.weather,f.button)!=native_peer::Placement::visible ||
+        peer.text().Opacity()!=1 || f.panel.Children().Size()!=2 || peer.text().IsHitTestVisible()) return 71;
+    auto actual=native_peer::bounds(peer.text(),f.panel);
+    if (actual.x<136 || actual.x+actual.width>216.5 || f.panel.ActualWidth()!=136) return 72;
+    sensor.observe(f.weather,f.button,f.root,f.panel);
+    if (sensor.measuredGap()!=0 || f.panel.Width()!=136 || peer.text().Opacity()!=1) return 73;
+    peer.update(L"CPU 25%");
+    f.layoutAt(320);
+    if (native_peer::position(peer.text(),f.panel,f.weather,f.button)!=native_peer::Placement::visible ||
+        peer.text().Text()!=L"CPU 25%") return 74;
+    f.button.Width(136); f.layoutAt(320);
+    if (native_peer::position(peer.text(),f.panel,f.weather,f.button)!=native_peer::Placement::noSpace ||
+        peer.text().Opacity()!=0) return 75;
+    f.button.Width(216); f.layoutAt(320);
+    if (native_peer::position(peer.text(),f.panel,f.weather,f.button)!=native_peer::Placement::visible) return 76;
+    f.panel.Children().RemoveAt(1);
+    if (peer.intact(f.panel,f.weather) || !peer.install(f.panel,f.weather)) return 77;
+    peer.remove(); peer.remove();
+    if (f.panel.Children().Size()!=1 || f.panel.Width()!=136) return 78;
+    TextBlock foreign; foreign.Name(Marker); f.panel.Children().Append(foreign);
+    if (peer.install(f.panel,f.weather)) return 79;
+    peer.remove();
+    if (f.panel.Children().Size()!=2 || f.panel.Children().GetAt(1)!=foreign) return 80;
     return 0;
 }
 int exercise(std::string_view scenario) {
@@ -104,7 +138,8 @@ int exercise(std::string_view scenario) {
     watcher::GapSensor sensor;
     display::Screen screen;
     auto region=sensor.sample(f.weather,f.button,f.root,f.panel);
-    if (f.panel.Width()!=272 || sensor.measuredGap()!=136) return 60;
+    sensor.observe(f.weather,f.button,f.root,f.panel);
+    if (f.panel.Width()!=136 || sensor.measuredGap()!=136) return 60;
     f.layoutAt(320);
     region=sensor.sample(f.weather,f.button,f.root,f.panel);
     if (!region || region->host!=f.panel || std::abs(region->area.width-136)>1) {
@@ -170,12 +205,12 @@ int exercise(std::string_view scenario) {
         std::vector<uint8_t> initial(bytes,bytes+length);
         if (std::none_of(initial.begin(),initial.end(),[](auto v){return v==255;})) return 20;
         if (!screen.draw(*region,f.weather,value,0.1) || std::equal(initial.begin(),initial.end(),bytes)) return 21;
-        f.layoutAt(184);
+        f.button.Width(136); f.layoutAt(184);
         if (sensor.sample(f.weather,f.button,f.root,f.panel)) return 22;
         if (f.panel.Width()!=136) return 61;
         screen.hide();
         if (overlay.Opacity()!=0) return 23;
-        f.layoutAt(320);
+        f.button.Width(272); f.layoutAt(320);
         sensor.sample(f.weather,f.button,f.root,f.panel);
         f.layoutAt(320);
         region=sensor.sample(f.weather,f.button,f.root,f.panel);
@@ -192,7 +227,8 @@ int exercise(std::string_view scenario) {
         sensor.sample(f.weather,f.button,f.root,f.panel);
         f.layoutAt(320);
         auto updated=sensor.sample(f.weather,f.button,f.root,f.panel);
-        if (!updated || std::abs(updated->area.width-120)>1) return 29;
+        sensor.observe(f.weather,f.button,f.root,f.panel);
+        if (!updated || std::abs(updated->area.width-136)>1 || std::abs(sensor.measuredGap()-120)>1 || f.panel.Width()!=136) return 29;
     }
     screen.remove(); screen.remove(); sensor.reset();
     if (f.panel.Width()!=136) return 62;
@@ -213,7 +249,7 @@ int main(int argc,char** argv) {
     try {
         auto manager=Hosting::WindowsXamlManager::InitializeForCurrentThread();
         const std::string_view scenario=argc==2?argv[1]:"collection";
-        const int result=scenario=="raster"?testRaster():scenario=="peer-fallback"?testPeerFallback():scenario=="width-restore"?testWidthRestore():exercise(scenario);
+        const int result=scenario=="raster"?testRaster():scenario=="peer-fallback"?testPeerFallback():scenario=="read-only"?testReadOnlyWatcher():scenario=="native-baseline"?testNativeBaseline():exercise(scenario);
         if (result) std::cerr<<"Weather display assertion "<<result<<" failed\n";
         manager.Close(); return result;
     } catch (winrt::hresult_error const& e) {

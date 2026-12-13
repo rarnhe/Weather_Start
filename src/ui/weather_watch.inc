@@ -48,6 +48,7 @@ public:
                 try { watch->tick(); } catch (...) {
                     watch->stability.reset();
                     watch->screen.hide();
+                    if (auto t=watch->baseline.text()) t.Opacity(0);
                     watch->retryAfter=std::chrono::steady_clock::now()+std::chrono::seconds(1);
                     LogException(L"Weather layout tick");
                 }
@@ -99,6 +100,8 @@ private:
     weak_ref<Panel> sampledPanel;
     watcher::GapSensor sensor;
     display::Screen screen;
+    native_peer::Attachment baseline;
+    std::wstring lastObservation;
     std::chrono::steady_clock::time_point nextSample{},lastFrame{},retryAfter{};
     layout::Stability stability;
     std::optional<bool> lastVisible;
@@ -116,7 +119,7 @@ private:
     void resetLayout() {
         pause();
         installed=false;
-        stability.reset(); screen.remove(); sensor.reset(); lastContent.reset();
+        stability.reset(); screen.remove(); baseline.remove(); sensor.reset(); lastContent.reset(); lastObservation.clear();
         sampledGrid={}; sampledPanel={};
         lastState.reset(); lastVisible.reset(); lastDisplayStatus.clear();
         nextSample={}; lastFrame={}; retryAfter={};
@@ -127,17 +130,17 @@ private:
     }
     void tick() {
         auto target=button.get();
-        if (!active() || !target || suspended) { pause(); screen.hide(); return; }
+        if (!active() || !target || suspended) { pause(); screen.hide(); if (auto t=baseline.text()) t.Opacity(0); return; }
         if (changing) return;
         const auto now=std::chrono::steady_clock::now();
         if (now<retryAfter) return;
         Change guard(changing);
         auto owner=runtime.lock();
-        if (!owner || owner->stopping()) { pause(); screen.hide(); return; }
+        if (!owner || owner->stopping()) { pause(); screen.hide(); if (auto t=baseline.text()) t.Opacity(0); return; }
         auto parts=FindWeatherParts(target);
         if (sampledGrid.get()!=parts.grid || sampledPanel.get()!=parts.panel) {
             if (installed) Log(L"Weather template replaced; waiting for stable layout");
-            installed=false; stability.reset(); screen.remove(); sensor.reset(); lastContent.reset();
+            installed=false; stability.reset(); screen.remove(); baseline.remove(); sensor.reset(); lastContent.reset(); lastObservation.clear();
             lastState.reset(); lastVisible.reset(); lastDisplayStatus.clear(); nextSample={}; lastFrame={};
             sampledGrid=parts.grid ? make_weak(parts.grid) : weak_ref<Grid>{};
             sampledPanel=parts.panel ? make_weak(parts.panel) : weak_ref<Panel>{};
@@ -163,19 +166,49 @@ private:
         lastFrame=now;
         const auto value=owner->display();
         if (!lastContent || *lastContent!=value) { sensor.rediscover(); lastContent=value; }
-        auto region=sensor.sample(parts.grid,target,nullptr,parts.panel);
         bool shown=false;
-        if (region) shown=screen.draw(*region,parts.grid,value,dt);
-        else screen.remove();
-        std::wstring status=sensor.status();
-        if (region) status+=std::wstring(L"; ")+screen.status();
+        std::wstring status,detail;
+        // Default and WST1/one-line normal use main's native TextBlock path.
+        // No Canvas or watcher precondition. Keep richer modes for P1.
+        if (value.mode==weather_ipc::Mode::normal && value.message.empty()) {
+            screen.remove();
+            if (!baseline.intact(parts.panel,parts.grid)) baseline.install(parts.panel,parts.grid,value.title);
+            baseline.update(value.title);
+            if (auto t=baseline.text()) {
+                const auto placement=native_peer::position(t,parts.panel,parts.grid,target);
+                shown=placement==native_peer::Placement::visible;
+                status=shown?L"main native TextBlock fits beside content":
+                    placement==native_peer::Placement::pending?L"main native TextBlock awaiting layout":
+                    L"main native TextBlock insufficient clear space";
+            } else status=L"main native TextBlock marker already present";
+        } else {
+            baseline.remove();
+            auto region=sensor.sample(parts.grid,target,nullptr,parts.panel);
+            if (region) {
+                shown=screen.draw(*region,parts.grid,value,dt);
+                detail=L" width="+std::to_wstring(region->area.width)+L" height="+
+                    std::to_wstring(region->area.height)+L" scale="+std::to_wstring(region->scale);
+            } else screen.hide();
+            status=sensor.status();
+            if (region) status+=std::wstring(L"; ")+screen.status();
+        }
         if (lastVisible!=shown || lastDisplayStatus!=status) {
             lastVisible=shown; lastDisplayStatus=status;
-            std::wstring detail=region ? L" width="+std::to_wstring(region->area.width)+
-                L" height="+std::to_wstring(region->area.height)+L" scale="+std::to_wstring(region->scale) : L"";
             Log(std::wstring(shown?L"Weather display visible: ":L"Weather display hidden: ")+status+detail+
-                L" gap="+std::to_wstring(sensor.measuredGap())+L" requestedPanelWidth="+
-                std::to_wstring(sensor.requestedWidth())+L"; visualProof=manual");
+                L"; visualProof=manual");
+        }
+        // Observe only after placement. A failure in private StartButton discovery
+        // must never hide or prevent the original native peer.
+        try {
+            sensor.observe(parts.grid,target,nullptr,parts.panel);
+            std::wstring observation=std::wstring(sensor.observationStatus())+L" gap="+
+                std::to_wstring(sensor.measuredGap())+L" proposedPanelWidth="+
+                std::to_wstring(sensor.requestedWidth());
+            if (lastObservation!=observation) { lastObservation=observation; Log(L"Weather watcher: "+observation); }
+        } catch (...) {
+            if (lastObservation!=L"observation failed") {
+                lastObservation=L"observation failed"; LogException(L"Weather watcher observation");
+            }
         }
     }
 };
