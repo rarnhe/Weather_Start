@@ -4,8 +4,6 @@
 #pragma comment(linker, "/EXPORT:DllCanUnloadNow")
 #include <algorithm>
 
-
-
 #include <memory>
 #include <chrono>
 #include <vector>
