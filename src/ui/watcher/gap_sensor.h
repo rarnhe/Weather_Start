@@ -72,6 +72,7 @@ struct Region {
     Panel host{nullptr};
     layout::Box area{};
     double scale=1;
+    bool sharedOverlay=false;
 };
 inline std::optional<Region> finishRegion(Panel const& host,std::optional<layout::Box> region) {
     for (DependencyObject n=host;n && region;n=parent(n)) {
@@ -108,6 +109,8 @@ public:
     void reset() { start={}; root={}; retry={}; requested=measured=0; reading.reset(); ++revision; observation=L"StartButton not sampled"; }
     void rediscover() { start={}; retry={}; reading.reset(); ++revision; }
     auto const& measurement() const { return reading; }
+    FrameworkElement startElement() const {return start.get();}
+    DependencyObject rootElement() const {return root.get();}
     const wchar_t* status() const { return reason; }
     const wchar_t* observationStatus() const { return observation; }
     double requestedWidth() const { return requested; } // diagnostic only

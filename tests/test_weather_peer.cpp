@@ -1,7 +1,7 @@
 #include "../src/ui/display.h"
 #include "../src/ui/native_peer.h"
 #include "../src/ui/watcher/discovery.h"
-#include "../src/ui/watcher/width_expansion.h"
+#include "../src/ui/watcher/gap_overlay.h"
 #include <winrt/Windows.UI.Xaml.Hosting.h>
 #include <windows.ui.xaml.hosting.desktopwindowxamlsource.h>
 #include <iostream>
@@ -214,76 +214,74 @@ int testNativeRich() {
     if (native_peer::position(baseline.text(),f.panel,f.weather,f.button)!=native_peer::Placement::visible) return 101;
     baseline.remove(); return 0;
 }
-int testWidthExpansion() {
+int testGapOverlay() {
     Fixture f;
+    // Reproduce the real constraint: RootPanel and outer Button remain
+    // narrow and explicitly clipped. StartButton is much farther right.
+    f.root.Name(L"RootGrid");
+    f.button.Width(216);f.panel.Width(152);f.panel.MaxWidth(152);
+    f.weather.Margin({10,0,0,0});
+    Media::RectangleGeometry clip;clip.Rect({0,0,216,48});f.button.Clip(clip);
+    f.layoutAt(320);
     watcher::GapSensor sensor;
-    watcher::WidthExpansion expansion;
+    watcher::GapOverlay overlay;
     display::Screen screen;
     auto now=layout::GapClock::now();
-    auto step=[&](bool enabled=true) {
+    auto step=[&] {
         sensor.observe(f.weather,f.button,f.root,f.panel);
-        expansion.update(f.panel,sensor.measurement(),enabled,now);
+        auto region=overlay.sample(sensor,f.weather,f.button,f.panel,now);
         now+=std::chrono::milliseconds(250);
+        return region;
     };
-    for (int i=0;i<3;++i) {step();if (f.panel.Width()!=136) return 110;}
-    step();
-    if (f.panel.Width()!=270 || expansion.expanded()) {
-        std::wcerr<<L"Expansion status="<<expansion.status()<<L" samples="<<expansion.samples()
-            <<L" requested="<<sensor.requestedWidth()<<L" actual="<<f.panel.ActualWidth()<<L" width="<<f.panel.Width()
-            <<L" revision="<<(sensor.measurement()?sensor.measurement()->revision:0)<<L"\n";
+    for (int i=0;i<3;++i) if (step() || overlay.element()) return 110;
+    step();f.layoutAt(320);
+    auto region=step();
+    if (!region || !region->sharedOverlay || region->host!=overlay.element() ||
+        std::abs(region->area.x-152)>0.5 || std::abs(region->area.width-118)>0.5) {
+        std::wcerr<<L"Overlay "<<overlay.status()<<L" samples="<<overlay.samples()
+            <<L" area="<<(region?region->area.width:-1)<<L" x="<<(region?region->area.x:-1)<<L"\n";
         return 111;
     }
-    f.layoutAt(320);step();
-    if (!expansion.expanded() || std::abs(f.panel.ActualWidth()-270)>0.5) return 112;
-    auto region=expansion.region(sensor,f.weather,f.button,f.panel);
-    if (!region || std::abs(region->area.width-128)>0.5) return 113;
-    weather_ipc::Display value{weather_ipc::Mode::normal,L"CPU",L"25%"};
+    if (f.panel.Width()!=152 || f.panel.ActualWidth()!=152 || f.button.Width()!=216 ||
+        f.button.Clip()!=clip || overlay.element().IsHitTestVisible() ||
+        f.root.Children().Size()!=3 || f.panel.Children().Size()!=1) return 112;
+    weather_ipc::Display value{weather_ipc::Mode::normal,L"CPU 25% Memory 8.2GB",L"正常"};
     screen.draw(*region,f.weather,value,0);f.layoutAt(320);
-    if (!screen.draw(*region,f.weather,value,0)) return 114;
-    // A shrinking gap rolls back before any further expanded frame.
-    f.start.Width(80);f.layoutAt(320);step();
-    if (f.panel.Width()!=136 || expansion.expanded() ||
-        expansion.region(sensor,f.weather,f.button,f.panel)) return 115;
+    if (!screen.draw(*region,f.weather,value,0)) {dumpScreen(screen,*region);return 113;}
+    auto title=screen.element().as<TextBlock>();
+    auto t=watcher::bounds(title,region->host);
+    auto visible=layout::intersect(t,region->area);
+    if (!visible || visible->x+visible->width<=216 || title.IsHitTestVisible()) return 114;
+    value={weather_ipc::Mode::mosaic,L"你好 Windows 123456789",L""};
+    screen.draw(*region,f.weather,value,0);f.layoutAt(320);
+    if (!screen.draw(*region,f.weather,value,0)) {dumpScreen(screen,*region);return 115;}
+    auto image=screen.element().as<Image>();
+    auto ib=watcher::bounds(image,region->host);
+    if (ib.x+ib.width<=216 || ib.x+ib.width>270.5 || image.Opacity()!=1) return 116;
+    // A moving StartButton invalidates the overlay immediately.
+    f.start.Width(80);f.layoutAt(320);
+    if (step() || overlay.element() || f.root.Children().Size()!=2) return 117;
+    auto fallback=watcher::originalRegion(sensor,f.weather,f.button,f.panel);
+    if (!fallback || fallback->sharedOverlay || !layout::fits(fallback->area,{0,0,216,48})) return 118;
+    screen.draw(*fallback,f.weather,value,0);f.layoutAt(320);
+    if (!screen.draw(*fallback,f.weather,value,0)) return 119;
+    for (int i=0;i<3;++i) step();
+    f.layoutAt(320);region=step();
+    if (!region || std::abs(region->area.width-86)>0.5) return 120;
+    screen.draw(*region,f.weather,value,0);f.layoutAt(320);
+    if (!screen.draw(*region,f.weather,value,0)) return 121;
+    f.start.Visibility(Visibility::Collapsed);f.layoutAt(320);
+    if (step() || overlay.element()) return 122;
+    screen.remove();overlay.reset();overlay.reset();f.layoutAt(320);
+    if (f.root.Children().Size()!=2 || f.panel.Children().Size()!=1 || f.panel.Width()!=152 ||
+        f.button.Width()!=216 || f.weather.Width()!=136) return 123;
+    // Do not take over another owner's overlay.
+    f.start.Visibility(Visibility::Visible);f.layoutAt(320);sensor.rediscover();
+    Canvas foreign;foreign.Name(watcher::gapOverlayName);f.root.Children().Append(foreign);
     f.layoutAt(320);
-    for (int i=0;i<4;++i) step();
-    if (f.panel.Width()!=238) return 116;
-    f.layoutAt(320);step();
-    if (!expansion.expanded()) return 117;
-    screen.remove();step(false);f.layoutAt(320);
-    if (f.panel.Width()!=136 || expansion.expanded()) return 118;
-    // MaxWidth restriction must not be overridden.
-    f.panel.MaxWidth(136);
-    for (int i=0;i<5;++i) step();
-    if (f.panel.Width()!=136 || expansion.expanded()) return 119;
-    auto fallback=expansion.region(sensor,f.weather,f.button,f.panel);
-    if (!fallback || fallback->area.width<=0) return 120;
-    expansion.reset();f.panel.MaxWidth(1000);
-    // Local unset and explicit values are restored; external writes win.
-    watcher::PanelWidth width;
-    f.panel.ClearValue(FrameworkElement::WidthProperty());f.layoutAt(320);
-    if (!width.apply(f.panel,300)) return 121;
-    width.restore();
-    if (f.panel.ReadLocalValue(FrameworkElement::WidthProperty())!=DependencyProperty::UnsetValue()) return 122;
-    f.panel.Width(136);f.layoutAt(320);
-    if (!width.apply(f.panel,238)) return 123;
-    f.panel.Width(150);width.restore();
-    if (f.panel.Width()!=150) return 124;
-    f.panel.Width(136);f.layoutAt(320);
-    Data::Binding binding;binding.Source(winrt::box_value(136.0));
-    f.panel.SetBinding(FrameworkElement::WidthProperty(),binding);
-    if (width.apply(f.panel,238) || !f.panel.GetBindingExpression(FrameworkElement::WidthProperty())) return 125;
-    f.panel.ClearValue(FrameworkElement::WidthProperty());f.panel.Width(136);
-    // An unconfirmed width times out and cannot retry unchanged geometry.
-    expansion.reset();f.layoutAt(320);
-    for (int i=0;i<4;++i) step();
-    if (f.panel.Width()!=238) return 126;
-    // No layout pass: ActualWidth remains at the original value.
-    for (int i=0;i<5;++i) step();
-    if (f.panel.Width()!=136 || expansion.expanded()) return 127;
-    f.layoutAt(320);
-    for (int i=0;i<8;++i) step();
-    if (f.panel.Width()!=136) return 128;
-    expansion.reset();
+    for (int i=0;i<5;++i) if (step()) return 124;
+    overlay.reset();
+    if (f.root.Children().Size()!=3 || f.root.Children().GetAt(2)!=foreign) return 125;
     return 0;
 }
 int testReadOnlyWatcher() {
@@ -459,7 +457,7 @@ int main(int argc,char** argv) {
     try {
         auto manager=Hosting::WindowsXamlManager::InitializeForCurrentThread();
         const std::string_view scenario=argc==2?argv[1]:"collection";
-        const int result=scenario=="width-expansion"?testWidthExpansion():scenario=="native-rich"?testNativeRich():scenario=="discovery"?testDiscovery():scenario=="raster"?testRaster():scenario=="peer-fallback"?testPeerFallback():scenario=="read-only"?testReadOnlyWatcher():scenario=="native-baseline"?testNativeBaseline():exercise(scenario);
+        const int result=scenario=="gap-overlay"?testGapOverlay():scenario=="native-rich"?testNativeRich():scenario=="discovery"?testDiscovery():scenario=="raster"?testRaster():scenario=="peer-fallback"?testPeerFallback():scenario=="read-only"?testReadOnlyWatcher():scenario=="native-baseline"?testNativeBaseline():exercise(scenario);
         if (result) std::cerr<<"Weather display assertion "<<result<<" failed\n";
         manager.Close(); return result;
     } catch (winrt::hresult_error const& e) {

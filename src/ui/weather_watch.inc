@@ -36,7 +36,7 @@ public:
             if (auto watch=weak.lock()) {
                 try { watch->tick(); } catch (...) {
                     watch->stability.reset();
-                    try { watch->expansion.reset(); } catch (...) { LogException(L"Weather width rollback"); }
+                    try { watch->expansion.reset(); } catch (...) { LogException(L"Weather gap overlay cleanup"); }
                     watch->screen.hide();
                     if (auto t=watch->baseline.text()) t.Opacity(0);
                     watch->retryAfter=std::chrono::steady_clock::now()+std::chrono::seconds(1);
@@ -89,7 +89,7 @@ private:
     weak_ref<Grid> sampledGrid;
     weak_ref<Panel> sampledPanel;
     watcher::GapSensor sensor;
-    watcher::WidthExpansion expansion;
+    watcher::GapOverlay expansion;
     std::wstring lastExpansion;
     display::Screen screen;
     native_peer::Attachment baseline;
@@ -165,17 +165,13 @@ private:
                 std::to_wstring(std::round(sensor.measuredGap()*2)/2)+L" proposedPanelWidth="+
                 std::to_wstring(std::round(sensor.requestedWidth()*2)/2);
             if (lastObservation!=observation) { lastObservation=observation; Log(L"Weather watcher: "+observation); }
-            expansion.update(parts.panel,sensor.measurement(),!value.empty() && value.mode!=weather_ipc::Mode::nativeText,now);
+            if (value.empty() || value.mode==weather_ipc::Mode::nativeText) expansion.reset();
         } catch (...) {
             expansion.reset(); sensor.reset();
             if (lastObservation!=L"observation failed") {
                 lastObservation=L"observation failed"; LogException(L"Weather watcher expansion");
             }
         }
-        std::wstring widthStatus=std::wstring(expansion.status())+L" samples="+std::to_wstring(expansion.samples())+
-            L" appliedWidth="+std::to_wstring(expansion.appliedWidth())+
-            L" actualPanelWidth="+std::to_wstring(std::round(parts.panel.ActualWidth()*2)/2);
-        if (lastExpansion!=widthStatus) { lastExpansion=widthStatus; Log(L"Weather width: "+widthStatus); }
         bool shown=false;
         std::wstring status,detail;
         // Empty state owns no visual peers; keep the watcher and receiver alive.
@@ -198,15 +194,27 @@ private:
             } else status=L"main native TextBlock marker already present";
         } else {
             baseline.remove();
-            auto region=expansion.region(sensor,parts.grid,target,parts.panel);
+            std::optional<watcher::Region> region;
+            try { region=expansion.sample(sensor,parts.grid,target,parts.panel,now); }
+            catch (...) { expansion.reset(); LogException(L"Weather shared Grid overlay"); }
+            if (!region) region=watcher::originalRegion(sensor,parts.grid,target,parts.panel);
             if (region) {
                 shown=screen.draw(*region,parts.grid,value,dt);
-                detail=L" width="+std::to_wstring(region->area.width)+L" height="+
+                detail=std::wstring(region->sharedOverlay?L" mount=sharedGrid":L" mount=weatherPanel")+
+                    L" x="+std::to_wstring(region->area.x)+L" width="+std::to_wstring(region->area.width)+L" height="+
                     std::to_wstring(region->area.height)+L" scale="+std::to_wstring(region->scale);
             } else screen.hide();
             status=expansion.status();
             if (region) status+=std::wstring(L"; ")+screen.status();
         }
+        std::wstring gapStatus=std::wstring(expansion.status())+L" samples="+std::to_wstring(expansion.samples())+
+            L" actualPanelWidth="+std::to_wstring(std::round(parts.panel.ActualWidth()*2)/2);
+        if (auto canvas=expansion.element()) {
+            auto host=watcher::parent(canvas);
+            if (auto e=host.try_as<FrameworkElement>()) gapStatus+=L" host="+std::wstring(e.Name().c_str());
+            gapStatus+=L" overlayWidth="+std::to_wstring(canvas.ActualWidth());
+        }
+        if (lastExpansion!=gapStatus) {lastExpansion=gapStatus;Log(L"Weather gap overlay: "+gapStatus);}
         if (lastVisible!=shown || lastDisplayStatus!=status) {
             lastVisible=shown; lastDisplayStatus=status;
             Log(std::wstring(shown?L"Weather display visible: ":L"Weather display hidden: ")+status+detail+

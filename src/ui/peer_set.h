@@ -3,8 +3,8 @@
 #include <vector>
 
 namespace native_peer {
-// All rich-mode elements are native direct siblings of ContentGrid. Only our
-// own properties are written; the system panel is never resized or clipped.
+// Native rich-mode peers are ContentGrid siblings in P1.1, or children of
+// the owned shared-Grid Canvas in P2. Only our own properties are written.
 inline void hide(FrameworkElement const& e) {
     if (e && e.Opacity()!=0) e.Opacity(0);
 }

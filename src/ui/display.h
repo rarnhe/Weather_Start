@@ -34,7 +34,8 @@ public:
     bool draw(watcher::Region const& region,Grid const& weather,weather_ipc::Display const& value,double dt) {
         if (value.empty()) { remove(); reason=L"no display text"; return false; }
         uint32_t weatherIndex{};
-        if (!region.host || !region.host.Children().IndexOf(weather,weatherIndex)) {
+        if (!region.host || (!region.sharedOverlay && !region.host.Children().IndexOf(weather,weatherIndex)) ||
+            (region.sharedOverlay && (!region.host.try_as<Canvas>() || region.host.IsHitTestVisible()))) {
             reason=L"weather is not a sibling"; hide(); return false;
         }
         if (!ensure(region.host,weather,value.mode)) { reason=L"foreign display marker"; return false; }
