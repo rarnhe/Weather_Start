@@ -137,7 +137,7 @@ inline FrameworkElement lastTaskIcon(UIElement const& root,FrameworkElement cons
         // Exclude the weather branch and system tray. Unknown realized
         // repeater children are conservatively treated as occupied space.
         considerTaskEdge(start,root,band,best,right);
-        children(repeater,[&](auto const& child) {
+        children(repeater,[&](DependencyObject const& child) {
             if (auto e=child.try_as<FrameworkElement>();e &&
                 e.Name()!=L"WeatherStartGapOverlay" &&
                 !trayIdentity(e.Name(),winrt::get_class_name(e)) && !containsNode(e,weather))
