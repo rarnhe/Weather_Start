@@ -146,9 +146,16 @@ private:
     }
     void tick() {
         auto target=button.get();
-        if (!active() || !target || suspended || installed) { pause(); return; }
+        if (!active() || !target || suspended) { pause(); return; }
         if (changing) return;
         Change guard(changing);
+        auto owner=runtime.lock();
+        if (!owner || owner->stopping()) { pause(); return; }
+        if (installed) {
+            // Only the UI thread touches the TextBlock. LayoutUpdated repositions it.
+            if (attachment.updateText(owner->displayText())) lastPlacement.reset();
+            return;
+        }
         auto parts=FindWeatherParts(target);
         if (sampledGrid.get()!=parts.grid || sampledPanel.get()!=parts.panel) {
             stability.reset();
@@ -166,9 +173,8 @@ private:
         }
         if (state==layout::Readiness::waiting) { pause(); return; }
         if (state==layout::Readiness::ready) {
-            pause();
             DumpWeather(target,L"stable");
-            bool added=attachment.install(parts.panel,parts.grid);
+            bool added=attachment.install(parts.panel,parts.grid,owner->displayText());
             installed=true;
             Log(added ? L"Weather peer appended beside ContentGrid" : L"Weather peer skipped: marker already present");
             updatePosition(target);

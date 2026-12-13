@@ -1,5 +1,6 @@
 #pragma once
-#include "../shared/common.h"
+#include "identity.h"
+#include "../interface/text.h"
 #include "layout_policy.h"
 // ===== greeting =====
 #undef GetCurrentTime
@@ -15,11 +16,11 @@ inline bool hasMarker(Panel const& parent) {
         if (auto e=child.try_as<FrameworkElement>(); e && e.Name()==Marker) return true;
     return false;
 }
-inline TextBlock appendPeer(Panel const& panel, Grid const& weather) {
+inline TextBlock appendPeer(Panel const& panel, Grid const& weather, std::wstring_view value=Greeting) {
     if (hasMarker(panel) || hasMarker(weather)) return nullptr;
     TextBlock text;
     text.Name(Marker);
-    text.Text(Greeting);
+    text.Text(winrt::hstring(value));
     text.FontSize(12);
     text.TextWrapping(TextWrapping::NoWrap);
     text.HorizontalAlignment(HorizontalAlignment::Left);
@@ -32,11 +33,11 @@ inline TextBlock appendPeer(Panel const& panel, Grid const& weather) {
 }
 class Attachment {
 public:
-    bool install(Panel const& panel, Grid const& weather) {
+    bool install(Panel const& panel, Grid const& weather, std::wstring_view value=Greeting) {
         if (auto existing=parent.get(); existing && existing==panel && content.get()==weather &&
             present(panel,weather)) return false;
         remove();
-        auto text=appendPeer(panel,weather);
+        auto text=appendPeer(panel,weather,value);
         parent=winrt::make_weak(panel);
         content=winrt::make_weak(weather);
         if (text) peer=winrt::make_weak(text);
@@ -57,6 +58,13 @@ public:
             if (panel && panel.Children().IndexOf(text,index)) panel.Children().RemoveAt(index);
         }
         peer={}; parent={}; content={}; owned=false;
+    }
+    bool updateText(std::wstring_view value) {
+        auto text=peer.get();
+        if (!text || std::wstring_view(text.Text())==value) return false;
+        text.Opacity(0);
+        text.Text(winrt::hstring(value));
+        return true;
     }
     TextBlock text() const { return peer.get(); }
     Panel panel() const { return parent.get(); }

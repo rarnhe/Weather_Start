@@ -49,7 +49,8 @@ function Compare-Or-Write([string]$Name, [string]$Value) {
 
 # The generated header has an explicit, deterministic module order.
 $headers = @(
-    'shared/common.h',
+    'ui/identity.h',
+    'interface/text.h',
     'diagnostics/diagnostics.h',
     'diagnostics/async_log.h',
     'ui/layout_policy.h',
@@ -62,12 +63,13 @@ $headerBody = [string]::Join($lf, @($headers | ForEach-Object { Expand-File (Joi
 $header = "#pragma once" + $lf + "// GENERATED from src by scripts/create_main.bat; do not edit manually." + $lf + $headerBody
 $launcher = Expand-File (Join-Path $sourceRoot 'launcher/launcher.cpp') $false
 $xaml = Expand-File (Join-Path $sourceRoot 'ui/weather_xaml.cpp') $false
+$unload = Expand-File (Join-Path $sourceRoot 'unload/unload_xaml.cpp') $false
 $cpp = '#include "main.h"' + $lf +
     '// GENERATED from src by scripts/create_main.bat; do not edit manually.' + $lf +
-    '#if defined(WEATHER_BUILD_LAUNCHER) && defined(WEATHER_BUILD_DLL)' + $lf +
+    '#if (defined(WEATHER_BUILD_LAUNCHER) + defined(WEATHER_BUILD_DLL) + defined(WEATHER_BUILD_UNLOAD)) != 1' + $lf +
     '#error Select exactly one Weather_Start entry point' + $lf +
     '#elif defined(WEATHER_BUILD_LAUNCHER)' + $lf + $launcher + $lf +
     '#elif defined(WEATHER_BUILD_DLL)' + $lf + $xaml + $lf +
-    '#else' + $lf + '#error Select WEATHER_BUILD_LAUNCHER or WEATHER_BUILD_DLL' + $lf + '#endif' + $lf
+    '#elif defined(WEATHER_BUILD_UNLOAD)' + $lf + $unload + $lf + '#endif' + $lf
 Compare-Or-Write 'main.h' $header
 Compare-Or-Write 'main.cpp' $cpp

@@ -31,6 +31,7 @@ public:
         return active;
     }
     bool stopping() const { return closing.load(); }
+    std::wstring displayText() const { return text.snapshot(); }
     bool trackUi(uintptr_t dispatcher, std::weak_ptr<void> owner, Action clear) {
         std::lock_guard lock(mutex);
         if (closing) return false;
@@ -54,6 +55,7 @@ private:
     inline static std::mutex mutex;
     inline static std::weak_ptr<Runtime> current;
     Actions sites,dispatchers;
+    weather_ipc::TextState text;
     std::atomic_bool closing=false;
     bool retired=false;
     HWND window=nullptr;
@@ -62,6 +64,13 @@ private:
         if (msg==WM_NCCREATE) {
             auto create=reinterpret_cast<CREATESTRUCTW*>(l);
             SetWindowLongPtrW(hwnd,GWLP_USERDATA,reinterpret_cast<LONG_PTR>(create->lpCreateParams));
+        }
+        if (msg==WM_COPYDATA) {
+            auto runtime=reinterpret_cast<Runtime*>(GetWindowLongPtrW(hwnd,GWLP_USERDATA));
+            try {
+                return runtime && !runtime->stopping() &&
+                    runtime->text.receive(reinterpret_cast<COPYDATASTRUCT const*>(l)) ? 1 : 0;
+            } catch (...) { return 0; }
         }
         if (msg==removeMessage && w==0 && l==0) {
             auto runtime=reinterpret_cast<Runtime*>(GetWindowLongPtrW(hwnd,GWLP_USERDATA));

@@ -15,11 +15,6 @@ jobs:
       - uses: actions/checkout@v5
         with:
           ref: ${{ github.event.pull_request.head.sha }}
-      - name: Verify generated main.cpp and main.h
-        id: generate
-        run: |
-          & .\scripts\create_main.bat --check
-          exit $LASTEXITCODE
       - name: Clean previous binaries
         run: |
           foreach ($name in @('Weather_Start.exe','WeatherXaml.dll','WeatherXamlUnload.exe')) {
@@ -34,30 +29,26 @@ jobs:
             mingw-w64-ucrt-x86_64-gcc
             mingw-w64-ucrt-x86_64-make
             mingw-w64-ucrt-x86_64-cppwinrt
-      - name: MinGW GCC generated build and CTest
-        id: gcc_root
+      - name: Prepare optional local C++/WinRT headers
         run: |
-          $bin = Join-Path '${{ steps.msys2.outputs.msys2-location }}' 'ucrt64/bin'
-          & .\scripts\build_mingw.bat $bin
-          exit $LASTEXITCODE
-      - name: MinGW GCC modular build and CTest
+          $include = Join-Path '${{ steps.msys2.outputs.msys2-location }}' 'ucrt64/include'
+          New-Item -ItemType Directory -Force out/deps/cppwinrt/include | Out-Null
+          Copy-Item (Join-Path $include 'winrt') out/deps/cppwinrt/include -Recurse -Force
+          if (!(Test-Path out/deps/cppwinrt/include/winrt/base.h)) { throw 'Missing C++/WinRT headers' }
+          $license = Join-Path (Split-Path $include) 'share/licenses/cppwinrt'
+          if (Test-Path $license) { Copy-Item $license out/deps/cppwinrt/licenses -Recurse -Force }
+      - uses: actions/upload-artifact@v5
+        with:
+          name: cppwinrt-headers
+          path: out/deps/cppwinrt/
+      - name: MinGW GCC modular build and CTest (no generated files)
         id: gcc_modular
         run: |
+          if ((Test-Path main.cpp) -or (Test-Path main.h)) { throw 'Generated files must not be tracked' }
           $bin = Join-Path '${{ steps.msys2.outputs.msys2-location }}' 'ucrt64/bin'
-          & .\scripts\build_mingw.bat $bin --modular
-          exit $LASTEXITCODE
-      - name: Configure and compile all targets
-        id: build
-        run: |
-          cmake -S . -B out/build/x64-release -A x64 -DBUILD_TESTING=ON -DWEATHER_PUBLISH_BINARIES=OFF
+          & .\scripts\build_mingw.bat $bin
           if ($LASTEXITCODE) { exit $LASTEXITCODE }
-          cmake --build out/build/x64-release --config Release
-          exit $LASTEXITCODE
-      - name: Test
-        id: test
-        run: |
-          ctest --test-dir out/build/x64-release -C Release --output-on-failure --no-tests=error
-          exit $LASTEXITCODE
+          if ((Test-Path main.cpp) -or (Test-Path main.h)) { throw 'Modular build created root files' }
       - name: Configure and compile modular sources
         id: modular_build
         run: |
@@ -70,12 +61,53 @@ jobs:
         run: |
           ctest --test-dir out/build/x64-modular -C Release --output-on-failure --no-tests=error
           exit $LASTEXITCODE
+      - name: Generate and verify optional root sources
+        id: generate
+        run: |
+          & .\scripts\create_main.bat
+          if ($LASTEXITCODE) { exit $LASTEXITCODE }
+          & .\scripts\create_main.bat --check
+          if ($LASTEXITCODE) { exit $LASTEXITCODE }
+          $before = (Get-FileHash main.cpp,main.h).Hash -join ','
+          & .\scripts\create_main.bat
+          if ($LASTEXITCODE) { exit $LASTEXITCODE }
+          if ($before -ne ((Get-FileHash main.cpp,main.h).Hash -join ',')) { throw 'Non-deterministic generation' }
+          if (git ls-files main.cpp main.h) { throw 'Generated files are tracked' }
+      - name: MinGW GCC generated build and CTest
+        id: gcc_root
+        run: |
+          $bin = (Join-Path '${{ steps.msys2.outputs.msys2-location }}' 'ucrt64/bin').Replace('\','/')
+          $env:PATH = "$bin;$env:SystemRoot\System32;$env:SystemRoot;" + (Split-Path (Get-Command cmake.exe).Source)
+          cmake -S . -B out/build/x64-mingw-root -G 'MinGW Makefiles' "-DCMAKE_CXX_COMPILER:FILEPATH=$bin/g++.exe" "-DCMAKE_MAKE_PROGRAM:FILEPATH=$bin/mingw32-make.exe" "-DCMAKE_RC_COMPILER:FILEPATH=$bin/windres.exe" -DCMAKE_BUILD_TYPE=Release -DBUILD_TESTING=ON -DWEATHER_BUILD_MODULAR=OFF -DWEATHER_PUBLISH_BINARIES=OFF
+          if ($LASTEXITCODE) { exit $LASTEXITCODE }
+          cmake --build out/build/x64-mingw-root --parallel 2
+          if ($LASTEXITCODE) { exit $LASTEXITCODE }
+          ctest --test-dir out/build/x64-mingw-root --output-on-failure --no-tests=error
+          exit $LASTEXITCODE
+      - name: Configure and compile all targets
+        id: build
+        run: |
+          cmake -S . -B out/build/x64-release -A x64 -DBUILD_TESTING=ON -DWEATHER_BUILD_MODULAR=OFF -DWEATHER_PUBLISH_BINARIES=OFF
+          if ($LASTEXITCODE) { exit $LASTEXITCODE }
+          cmake --build out/build/x64-release --config Release
+          exit $LASTEXITCODE
+      - name: Test
+        id: test
+        run: |
+          ctest --test-dir out/build/x64-release -C Release --output-on-failure --no-tests=error
+          exit $LASTEXITCODE
       - name: Security diagnostic self-test
         id: security
         run: ./scripts/WeatherSecurityReport.ps1 -SelfTest
       - name: Verify delivery
         id: copy
         run: |
+          New-Item -ItemType Directory -Force out/build/build_mingw | Out-Null
+          foreach ($name in @('Weather_Start.exe','WeatherXaml.dll','WeatherXamlUnload.exe')) {
+            Copy-Item "out/build/x64-mingw/$name" "out/build/build_mingw/$name" -Force
+          }
+          cmake "-DDELIVERY_DIR=$PWD/out/build/build_mingw" -P tests/hash_delivery.cmake
+          if ($LASTEXITCODE) { exit $LASTEXITCODE }
           foreach ($name in @('Weather_Start.exe','WeatherXaml.dll','WeatherXamlUnload.exe')) {
             $actual = (Get-FileHash "out/build/build_mingw/$name").Hash
             $expected = ((Get-Content "out/build/build_mingw/$name.sha256") -split '\s+')[0]

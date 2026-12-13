@@ -1,12 +1,12 @@
 #pragma once
-#include "../shared/common.h"
+#include "../interface/text.h"
 // ===== cleanup_request =====
 #include <windows.h>
 #include <iostream>
 #include <vector>
 
 namespace cleanup {
-inline constexpr wchar_t windowClass[]=L"WeatherStart.Weather.Cleanup.v1";
+using weather_ipc::windowClass;
 inline constexpr UINT removeMessage=WM_APP+49;
 enum class Result { absent, removed, failed };
 

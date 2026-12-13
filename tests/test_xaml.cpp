@@ -1,5 +1,7 @@
 #include "../src/diagnostics/async_log.h"
 #include "../src/ui/layout_policy.h"
+#include "../src/ui/identity.h"
+#include "../src/interface/text.h"
 #include <limits>
 #include <fstream>
 #include <iterator>

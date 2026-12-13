@@ -7,3 +7,7 @@ build/
 
 /out/build/build_mingw/*.log
 /out/build/build_mingw/XamlTree.txt
+
+# Optional amalgamation outputs, never tracked.
+/main.cpp
+/main.h

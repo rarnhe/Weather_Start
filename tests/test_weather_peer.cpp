@@ -17,11 +17,13 @@ int testRebuild() {
     if (!attached.install(first,weather)) return 10;
     if (!intact(weather)) return 18;
     auto original=attached.text();
+    if (!attached.updateText(L"动态文字") || original.Text()!=L"动态文字" || original.Opacity()!=0 ||
+        attached.updateText(L"动态文字")) return 19;
     if (attached.install(first,weather) || attached.text()!=original) return 11;
 
     first.Children().RemoveAt(0); // Same panel, new weather ContentGrid.
     first.Children().Append(replacement);
-    if (intact(replacement) || !attached.install(first,replacement)) return 12;
+    if (intact(replacement) || !attached.install(first,replacement,L"动态文字") || attached.text().Text()!=L"动态文字") return 12;
     uint32_t index{};
     if (first.Children().IndexOf(original,index) || !intact(replacement)) return 13;
 

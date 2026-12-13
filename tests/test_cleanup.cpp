@@ -28,9 +28,38 @@ int exercise(DWORD pid) {
     if (cleanup::request(pid)!=cleanup::Result::absent || unused!=1) return 6;
     return 0;
 }
-int main() {
+int testText() {
+    using namespace weather_ipc;
+    const auto pid=GetCurrentProcessId();
+    if (sendToProcess(pid,L"test")!=SendResult::absent) return 10;
+    std::atomic_uint calls{};
+    auto runtime=cleanup::Runtime::subscribe(1,[&] { return countClose(calls,false); });
+    if (runtime->displayText()!=Greeting) return 11;
+    if (sendToProcess(pid,L"温度 25°C")!=SendResult::accepted || runtime->displayText()!=L"温度 25°C") return 12;
+    if (sendToProcess(pid,std::wstring(maxUnits+1,L'x'))!=SendResult::rejected ||
+        sendToProcess(pid,L"line\nbreak")!=SendResult::rejected) return 13;
+    HWND endpoint=FindWindowExW(HWND_MESSAGE,nullptr,windowClass,nullptr);
+    DWORD endpointPid{};
+    while (endpoint) {
+        GetWindowThreadProcessId(endpoint,&endpointPid);
+        if (endpointPid==pid) break;
+        endpoint=FindWindowExW(HWND_MESSAGE,endpoint,windowClass,nullptr);
+    }
+    if (!endpoint) return 14;
+    wchar_t malformed[]={L'x',L'y'};
+    COPYDATASTRUCT bad{textMessage,sizeof(malformed),malformed};
+    DWORD_PTR ack{};
+    if (!SendMessageTimeoutW(endpoint,WM_COPYDATA,0,reinterpret_cast<LPARAM>(&bad),SMTO_ABORTIFHUNG,2000,&ack) ||
+        ack!=0 || runtime->displayText()!=L"温度 25°C") return 15;
+    if (sendToProcess(pid,L"")!=SendResult::accepted || runtime->displayText()!=Greeting) return 16;
+    if (cleanup::request(pid)!=cleanup::Result::removed || calls!=1 ||
+        sendToProcess(pid,L"late")!=SendResult::absent) return 17;
+    return 0;
+}
+int main(int argc,char** argv) {
     winrt::init_apartment(winrt::apartment_type::multi_threaded);
     try {
+        if (argc==2 && std::string_view(argv[1])=="text") return testText();
         for (int i=0;i<32;++i) {
             const auto result=exercise(GetCurrentProcessId());
             if (result) {

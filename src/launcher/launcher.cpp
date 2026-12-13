@@ -1,4 +1,6 @@
 #include "../diagnostics/diagnostics.h"
+#include "../ui/identity.h"
+#include "../interface/text.h"
 #include <filesystem>
 #include <iostream>
 #include <winrt/base.h>
@@ -10,8 +12,15 @@ int wmain(int argc,wchar_t** argv){
         auto ok=GetProcAddress(h,"InitializeXamlDiagnosticsEx")!=nullptr;
         FreeLibrary(h);return ok?0:1;
     }
+    if (argc==3 && std::wstring_view(argv[1])==L"--text") {
+        switch (weather_ipc::sendToTaskbar(argv[2])) {
+        case weather_ipc::SendResult::accepted: std::wcout<<L"Text accepted (visibility depends on layout).\n"; return 0;
+        case weather_ipc::SendResult::absent: std::wcerr<<L"No active Weather_Start endpoint.\n"; return 3;
+        default: std::wcerr<<L"Text rejected or receiver timed out.\n"; return 4;
+        }
+    }
     if (argc != 1) {
-        std::wcerr << L"Usage: Weather_Start.exe\nUse WeatherXamlUnload.exe to remove the greeting.\n";
+        std::wcerr << L"Usage: Weather_Start.exe [--text \"message\"]\nUse WeatherXamlUnload.exe to remove the greeting.\n";
         return 2;
     }
     try{
