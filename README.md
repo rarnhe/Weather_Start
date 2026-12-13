@@ -73,7 +73,7 @@ GitHub Actions 分别测试 GCC 和 MSVC 的模块化及整合模式；模块化
 
 ## 6. 实时显示区域与两种模式
 
-P0：恢复 main 的原生 TextBlock 创建、自然测量及 TranslateTransform 定位。无参数默认“你好。”、--text 和空 Message 的 normal 使用 native_peer.h，直接作为 ContentGrid 同级控件；不依赖 Canvas、StartButton 或 RootPanel.Width。watcher 只读测量 StartButton 间距及建议宽度（日志 Weather watcher），不写任何原生宽度属性。已有双行和点阵 Canvas 使用外层 Button 的实际剩余空间，保留算法和接口，P1 继续适配；不承诺真实 Explorer 已恢复。P2 才重新考虑扩展宽度。
+P0：恢复 main 的原生 TextBlock 创建、自然测量及 TranslateTransform 定位。无参数默认“你好。”、--text 和空 Message 的 normal 使用 native_peer.h，直接作为 ContentGrid 同级控件；不依赖 Canvas、StartButton 或 RootPanel.Width。watcher 只读测量 StartButton 间距及建议宽度（日志 Weather watcher），不写任何原生宽度属性。P1：双行模式的 TextBlock（每行两份用于循环滚动）和点阵 Image 均直接挂载为 ContentGrid 同级原生控件，不再使用 Canvas。复用 P0 的自然测量和 TranslateTransform 定位，只裁剪自身控件，不修改原生父容器；以外层 Button 的实际剩余空间为边界。模式切换、模板重建及卸载只移除自身控件。P2 才重新考虑扩展宽度。真实 Explorer 的 P1 视觉效果仍需本地验证。
 
     Weather_Start.exe --normal "Title" "Message"
     Weather_Start.exe --mosaic "你好 Windows"

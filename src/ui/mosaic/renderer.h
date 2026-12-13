@@ -1,6 +1,6 @@
 #pragma once
 #include "raster.h"
-#include "../watcher/gap_sensor.h"
+#include "../peer_set.h"
 #include <winrt/Windows.UI.Xaml.Media.Imaging.h>
 #include <winrt/Windows.Storage.Streams.h>
 #include <cstring>
@@ -19,13 +19,13 @@ class Renderer {
     unsigned pitch=0;
     bool dirty=true;
 public:
-    explicit Renderer(Canvas const& canvas) {
+    explicit Renderer(native_peer::PeerSet& peers) {
         image.Stretch(Media::Stretch::Fill);
-        image.IsHitTestVisible(false);
-        canvas.Children().Append(image);
+        peers.append(image);
     }
     void configure(std::wstring_view text) { ring.set(encode(text)); dirty=true; }
-    bool draw(double width,double height,double scale,double dt) {
+    bool draw(watcher::Region const& region,double dt) {
+        const auto width=region.area.width,height=region.area.height,scale=region.scale;
         const double pixels=height*scale;
         if (pixels<rows*dot || width*scale<dot) return false;
         const unsigned nextPitch=pixels>=48?4:pixels>=30?3:2;
@@ -41,10 +41,10 @@ public:
         if (image.Width()!=w) image.Width(w);
         if (image.Height()!=h) image.Height(h);
         const double y=std::floor((height*scale-pixelHeight)/2)/scale;
-        if (Canvas::GetTop(image)!=y) Canvas::SetTop(image,y);
-        if (Canvas::GetLeft(image)!=0) Canvas::SetLeft(image,0);
+        const bool placed=native_peer::placeClipped(image,region,region.area.x,region.area.y+y,w,h);
+        if (!placed) dt=0;
         const bool changed=ring.advance(columns,dt);
-        if (!dirty && !changed) return true;
+        if (!dirty && !changed) return placed;
         auto buffer=bitmap.PixelBuffer();
         winrt::com_ptr<BufferAccess> access;
         winrt::check_hresult(reinterpret_cast<IUnknown*>(winrt::get_abi(buffer))->QueryInterface(bufferAccessId,access.put_void()));
@@ -61,7 +61,7 @@ public:
                     std::memset(bytes+((y*pitch+dy)*stride+x*dot)*4,255,dot*4);
         }
         bitmap.Invalidate(); dirty=false;
-        return true;
+        return placed;
     }
 };
 }

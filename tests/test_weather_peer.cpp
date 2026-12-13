@@ -111,7 +111,8 @@ int testPeerFallback() {
     auto placed=watcher::bounds(screen.element(),f.panel);
     if (std::abs(placed.x-region->area.x)>0.5 || placed.x<before.x+before.width) return 52;
     value={weather_ipc::Mode::mosaic,L"你好 Windows",L""};
-    if (!screen.draw(*region,f.weather,value,0)) return 53;
+    screen.draw(*region,f.weather,value,0); f.layoutAt(320);
+    if (!screen.draw(*region,f.weather,value,0) || !screen.element().try_as<Image>()) return 53;
     f.button.Height(40); f.layoutAt(320);
     region=sensor.sample(f.weather,f.button,f.root,f.panel);
     if (!region) return 54;
@@ -124,6 +125,47 @@ int testPeerFallback() {
     f.button.Width(136); f.layoutAt(320);
     if (sensor.sample(f.weather,f.button,f.root,f.panel)) return 57;
     return 0;
+}
+int testNativeRich() {
+    Fixture f;
+    f.start.Visibility(Visibility::Collapsed);
+    f.button.Width(216); f.panel.Width(152); f.panel.MaxWidth(152);
+    f.weather.Margin({10,0,0,0});
+    f.layoutAt(320);
+    watcher::GapSensor sensor;
+    display::Screen screen;
+    native_peer::Attachment baseline;
+    if (!baseline.install(f.panel,f.weather)) return 90;
+    f.layoutAt(320);
+    if (native_peer::position(baseline.text(),f.panel,f.weather,f.button)!=native_peer::Placement::visible) return 91;
+    baseline.remove();
+    auto region=sensor.sample(f.weather,f.button,f.root,f.panel);
+    if (!region || std::abs(region->area.width-70)>1) return 92;
+    weather_ipc::Display value{weather_ipc::Mode::normal,L"CPU",L"25%"};
+    screen.draw(*region,f.weather,value,0); f.layoutAt(320);
+    if (!screen.draw(*region,f.weather,value,0) || f.panel.Children().Size()!=5) return 93;
+    auto title=screen.elements()[0].as<TextBlock>(),message=screen.elements()[2].as<TextBlock>();
+    auto a=watcher::bounds(title,f.panel),b=watcher::bounds(message,f.panel);
+    if (title.Opacity()!=1 || message.Opacity()!=1 || !layout::fits(a,region->area) ||
+        !layout::fits(b,region->area) || a.y+a.height>b.y+0.5 ||
+        title.FontSize()!=f.title.FontSize() || message.FontSize()!=f.message.FontSize()) return 94;
+    value.title=std::wstring(80,L'W');
+    screen.draw(*region,f.weather,value,0); f.layoutAt(320);
+    if (!screen.draw(*region,f.weather,value,0.1)) return 95;
+    auto clip=title.Clip().as<Media::RectangleGeometry>().Rect();
+    if (clip.X<=0 || clip.Width>region->area.width+0.5 || message.Opacity()!=1) return 96;
+    value={weather_ipc::Mode::mosaic,L"你好 Windows",L""};
+    screen.draw(*region,f.weather,value,0); f.layoutAt(320);
+    if (!screen.draw(*region,f.weather,value,0) || f.panel.Children().Size()!=2) return 97;
+    auto image=screen.element().try_as<Image>();
+    if (!image || image.Opacity()!=1 || !layout::fits(watcher::bounds(image,f.panel),region->area)) return 98;
+    screen.remove();
+    if (f.panel.Children().Size()!=1 || f.panel.Width()!=152 || f.panel.MaxWidth()!=152 ||
+        f.button.Width()!=216 || f.weather.Width()!=136) return 99;
+    if (!baseline.install(f.panel,f.weather)) return 100;
+    f.layoutAt(320);
+    if (native_peer::position(baseline.text(),f.panel,f.weather,f.button)!=native_peer::Placement::visible) return 101;
+    baseline.remove(); return 0;
 }
 int testReadOnlyWatcher() {
     Fixture f;
@@ -210,12 +252,15 @@ int exercise(std::string_view scenario) {
     screen.draw(*region,f.weather,value,0);
     f.layoutAt(320);
     if (!screen.draw(*region,f.weather,value,0) || !screen.element() ||
-        screen.element().IsHitTestVisible() || f.panel.Children().Size()!=2) return 11;
+        screen.element().IsHitTestVisible() || f.panel.Children().Size()!=5) return 11;
     auto overlay=screen.element();
-    auto viewport=overlay.Children().GetAt(0).as<Canvas>();
-    if (viewport.Children().Size()!=4 || !viewport.Clip()) return 12;
-    auto title=viewport.Children().GetAt(0).as<TextBlock>();
-    auto message=viewport.Children().GetAt(2).as<TextBlock>();
+    if (screen.elements().size()!=4) return 12;
+    for (auto const& e:screen.elements()) {
+        uint32_t index{};
+        if (!e.try_as<TextBlock>() || !f.panel.Children().IndexOf(e,index) || !e.Clip() || e.IsHitTestVisible()) return 12;
+    }
+    auto title=screen.elements()[0].as<TextBlock>();
+    auto message=screen.elements()[2].as<TextBlock>();
     if (title.Text()!=L"Title" || message.Text()!=L"Message" ||
         title.FontSize()!=f.title.FontSize() || message.FontSize()!=f.message.FontSize() ||
         title.Foreground()!=f.title.Foreground() || message.Foreground()!=f.message.Foreground()) return 13;
@@ -223,19 +268,23 @@ int exercise(std::string_view scenario) {
         f.panel.Children().RemoveAt(1);
         screen.draw(*region,f.weather,value,0);
         f.layoutAt(320);
-        if (!screen.draw(*region,f.weather,value,0) || screen.element()==overlay || f.panel.Children().Size()!=2) return 14;
+        if (!screen.draw(*region,f.weather,value,0) || screen.element()==overlay || f.panel.Children().Size()!=5) return 14;
         overlay=screen.element();
         for (int i=0;i<20;++i) if (!screen.draw(*region,f.weather,value,0.05) ||
-            screen.element()!=overlay || f.panel.Children().Size()!=2) return 15;
+            screen.element()!=overlay || f.panel.Children().Size()!=5) return 15;
     } else if (scenario=="window") {
         value.title=std::wstring(100,L'W');
-        screen.draw(*region,f.weather,value,0);
-        screen.draw(*region,f.weather,value,0.1);
-        if (Canvas::GetLeft(title)>=0) return 16;
+        screen.draw(*region,f.weather,value,0); f.layoutAt(320);
+        if (!screen.draw(*region,f.weather,value,0.1)) return 16;
+        auto moved=watcher::bounds(title,f.panel);
+        auto clipped=title.Clip().as<Media::RectangleGeometry>().Rect();
+        if (moved.x>=region->area.x || clipped.X<=0 || clipped.Width>region->area.width+0.5 ||
+            message.Opacity()!=1 || std::abs(watcher::bounds(message,f.panel).x-region->area.x)>0.5) return 16;
         value={weather_ipc::Mode::mosaic,L"HELLO WORLD 123456789",L""};
+        screen.draw(*region,f.weather,value,0); f.layoutAt(320);
         if (!screen.draw(*region,f.weather,value,0)) return 17;
-        if (viewport.Children().Size()!=1) return 18;
-        auto image=viewport.Children().GetAt(0).as<Image>();
+        if (screen.elements().size()!=1 || f.panel.Children().Size()!=2) return 18;
+        auto image=screen.element().as<Image>();
         auto bitmap=image.Source().as<Media::Imaging::WriteableBitmap>();
         if (bitmap.PixelHeight()!=40 || bitmap.PixelWidth()<=0) return 19;
         auto buffer=bitmap.PixelBuffer();
@@ -251,7 +300,7 @@ int exercise(std::string_view scenario) {
         if (sensor.sample(f.weather,f.button,f.root,f.panel)) return 22;
         if (f.panel.Width()!=136) return 61;
         screen.hide();
-        if (overlay.Opacity()!=0) return 23;
+        if (image.Opacity()!=0) return 23;
         f.button.Width(272); f.layoutAt(320);
         sensor.sample(f.weather,f.button,f.root,f.panel);
         f.layoutAt(320);
@@ -291,7 +340,7 @@ int main(int argc,char** argv) {
     try {
         auto manager=Hosting::WindowsXamlManager::InitializeForCurrentThread();
         const std::string_view scenario=argc==2?argv[1]:"collection";
-        const int result=scenario=="discovery"?testDiscovery():scenario=="raster"?testRaster():scenario=="peer-fallback"?testPeerFallback():scenario=="read-only"?testReadOnlyWatcher():scenario=="native-baseline"?testNativeBaseline():exercise(scenario);
+        const int result=scenario=="native-rich"?testNativeRich():scenario=="discovery"?testDiscovery():scenario=="raster"?testRaster():scenario=="peer-fallback"?testPeerFallback():scenario=="read-only"?testReadOnlyWatcher():scenario=="native-baseline"?testNativeBaseline():exercise(scenario);
         if (result) std::cerr<<"Weather display assertion "<<result<<" failed\n";
         manager.Close(); return result;
     } catch (winrt::hresult_error const& e) {

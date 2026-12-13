@@ -158,7 +158,7 @@ private:
         bool shown=false;
         std::wstring status,detail;
         // Default and WST1/one-line normal use main's native TextBlock path.
-        // No Canvas or watcher precondition. Keep richer modes for P1.
+        // No watcher precondition. P1 rich modes use separate native peers.
         if (value.mode==weather_ipc::Mode::normal && value.message.empty()) {
             screen.remove();
             if (!baseline.intact(parts.panel,parts.grid)) baseline.install(parts.panel,parts.grid,value.title);
