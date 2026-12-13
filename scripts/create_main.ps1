@@ -39,7 +39,7 @@ function Compare-Or-Write([string]$Name, [string]$Value) {
     if ($Check) {
         if (-not (Test-Path -LiteralPath $path)) { throw "Missing generated file: $Name" }
         $current = [IO.File]::ReadAllText($path).Replace($crlf, $lf)
-        if ($current -cne $normalized) { throw "Generated file out of date: $Name. Run build_main.bat." }
+        if ($current -cne $normalized) { throw "Generated file out of date: $Name. Run scripts/create_main.bat." }
         Write-Output "Verified $Name"
     } else {
         [IO.File]::WriteAllText($path, $normalized.Replace($lf, $crlf), $utf8)
@@ -47,12 +47,23 @@ function Compare-Or-Write([string]$Name, [string]$Value) {
     }
 }
 
-$headerBody = Expand-File (Join-Path $sourceRoot 'shared/all.h') $true
-$header = "#pragma once" + $lf + "// GENERATED from src by build_main.bat; do not edit manually." + $lf + $headerBody
+# The generated header has an explicit, deterministic module order.
+$headers = @(
+    'shared/common.h',
+    'diagnostics/diagnostics.h',
+    'diagnostics/async_log.h',
+    'ui/layout_policy.h',
+    'ui/weather_state.h',
+    'ui/greeting.h',
+    'unload/cleanup_request.h',
+    'unload/cleanup_runtime.h'
+)
+$headerBody = [string]::Join($lf, @($headers | ForEach-Object { Expand-File (Join-Path $sourceRoot $_) $true }))
+$header = "#pragma once" + $lf + "// GENERATED from src by scripts/create_main.bat; do not edit manually." + $lf + $headerBody
 $launcher = Expand-File (Join-Path $sourceRoot 'launcher/launcher.cpp') $false
-$xaml = Expand-File (Join-Path $sourceRoot 'xaml/weather_xaml.cpp') $false
+$xaml = Expand-File (Join-Path $sourceRoot 'ui/weather_xaml.cpp') $false
 $cpp = '#include "main.h"' + $lf +
-    '// GENERATED from src by build_main.bat; do not edit manually.' + $lf +
+    '// GENERATED from src by scripts/create_main.bat; do not edit manually.' + $lf +
     '#if defined(WEATHER_BUILD_LAUNCHER) && defined(WEATHER_BUILD_DLL)' + $lf +
     '#error Select exactly one Weather_Start entry point' + $lf +
     '#elif defined(WEATHER_BUILD_LAUNCHER)' + $lf + $launcher + $lf +

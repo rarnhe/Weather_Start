@@ -1,4 +1,4 @@
-#include "../shared/all.h"
+#include "../diagnostics/diagnostics.h"
 #include <filesystem>
 #include <iostream>
 #include <winrt/base.h>

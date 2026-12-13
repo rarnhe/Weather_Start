@@ -1,5 +1,5 @@
 #include "main.h"
-// GENERATED from src by build_main.bat; do not edit manually.
+// GENERATED from src by scripts/create_main.bat; do not edit manually.
 #if defined(WEATHER_BUILD_LAUNCHER) && defined(WEATHER_BUILD_DLL)
 #error Select exactly one Weather_Start entry point
 #elif defined(WEATHER_BUILD_LAUNCHER)
@@ -54,12 +54,8 @@ int wmain(int argc,wchar_t** argv){
     }catch(winrt::hresult_error const& e){diagnostics::append(diagnostics::directory(),L"WeatherXaml.log",L"Launcher exception HRESULT="+diagnostics::hr(e.code())+L" "+e.message().c_str());return 9;}catch(...){diagnostics::append(diagnostics::directory(),L"WeatherXaml.log",L"Launcher unknown exception");return 9;}
 }
 #elif defined(WEATHER_BUILD_DLL)
-// XAML DLL entry points (MSVC x64 C linkage)
-#pragma comment(linker, "/EXPORT:DllGetClassObject")
-#pragma comment(linker, "/EXPORT:DllCanUnloadNow")
+// XAML DLL entry points are exported by CMake for both compilers.
 #include <algorithm>
-
-
 
 #include <memory>
 #include <chrono>

@@ -1,7 +1,8 @@
-#include "../shared/all.h"
-// XAML DLL entry points (MSVC x64 C linkage)
-#pragma comment(linker, "/EXPORT:DllGetClassObject")
-#pragma comment(linker, "/EXPORT:DllCanUnloadNow")
+#include "../diagnostics/async_log.h"
+#include "weather_state.h"
+#include "greeting.h"
+#include "../unload/cleanup_runtime.h"
+// XAML DLL entry points are exported by CMake for both compilers.
 #include <algorithm>
 
 #include <memory>
@@ -20,6 +21,6 @@ using namespace Windows::UI::Xaml;
 using namespace Windows::UI::Xaml::Controls;
 namespace {
 #include "../diagnostics/xaml_logging.inc"
-#include "../ui/weather_watch.inc"
+#include "weather_watch.inc"
 #include "observer.inc"
 #include "tap.inc"

@@ -18,17 +18,38 @@ jobs:
       - name: Verify generated main.cpp and main.h
         id: generate
         run: |
-          & .\build_main.bat --check
+          & .\scripts\create_main.bat --check
           exit $LASTEXITCODE
       - name: Clean previous binaries
         run: |
           foreach ($name in @('Weather_Start.exe','WeatherXaml.dll','WeatherXamlUnload.exe')) {
             Remove-Item "out/build/build_mingw/$name","out/build/build_mingw/$name.sha256" -Force -ErrorAction SilentlyContinue
           }
+      - uses: msys2/setup-msys2@v2
+        id: msys2
+        with:
+          msystem: UCRT64
+          update: true
+          install: >-
+            mingw-w64-ucrt-x86_64-gcc
+            mingw-w64-ucrt-x86_64-make
+            mingw-w64-ucrt-x86_64-cppwinrt
+      - name: MinGW GCC generated build and CTest
+        id: gcc_root
+        run: |
+          $bin = Join-Path '${{ steps.msys2.outputs.msys2-location }}' 'ucrt64/bin'
+          & .\scripts\build_mingw.bat $bin
+          exit $LASTEXITCODE
+      - name: MinGW GCC modular build and CTest
+        id: gcc_modular
+        run: |
+          $bin = Join-Path '${{ steps.msys2.outputs.msys2-location }}' 'ucrt64/bin'
+          & .\scripts\build_mingw.bat $bin --modular
+          exit $LASTEXITCODE
       - name: Configure and compile all targets
         id: build
         run: |
-          cmake -S . -B out/build/x64-release -A x64 -DBUILD_TESTING=ON
+          cmake -S . -B out/build/x64-release -A x64 -DBUILD_TESTING=ON -DWEATHER_PUBLISH_BINARIES=OFF
           if ($LASTEXITCODE) { exit $LASTEXITCODE }
           cmake --build out/build/x64-release --config Release
           exit $LASTEXITCODE
@@ -63,7 +84,7 @@ jobs:
       - name: Report
         if: always()
         run: |
-          @('# Weather_Start — modular and generated test report','', 'Generated sources: ${{ steps.generate.outcome }}','Root build: ${{ steps.build.outcome }}','Root CTest: ${{ steps.test.outcome }}','Modular build: ${{ steps.modular_build.outcome }}','Modular CTest: ${{ steps.modular_test.outcome }}','Security diagnostic self-test: ${{ steps.security.outcome }}','Copy: ${{ steps.copy.outcome }}','Source: ${{ github.event.pull_request.head.sha }}','Run: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}','Live Explorer visual test: not performed') | Set-Content test_report.md
+          @('# Weather_Start — modular and generated test report','', 'Generated sources: ${{ steps.generate.outcome }}','MSVC root build: ${{ steps.build.outcome }}','MSVC root CTest: ${{ steps.test.outcome }}','MSVC modular build: ${{ steps.modular_build.outcome }}','MSVC modular CTest: ${{ steps.modular_test.outcome }}','MinGW GCC root build and CTest: ${{ steps.gcc_root.outcome }}','MinGW GCC modular build and CTest: ${{ steps.gcc_modular.outcome }}','Security diagnostic self-test: ${{ steps.security.outcome }}','Copy: ${{ steps.copy.outcome }}','Source: ${{ github.event.pull_request.head.sha }}','Run: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}','Live Explorer visual test: not performed') | Set-Content test_report.md
           Get-Content test_report.md >> $env:GITHUB_STEP_SUMMARY
       - uses: actions/upload-artifact@v5
         if: always()
@@ -93,12 +114,14 @@ jobs:
           MOD_BUILD: ${{ steps.modular_build.outcome }}
           MOD_TEST: ${{ steps.modular_test.outcome }}
           SECURITY: ${{ steps.security.outcome }}
+          GCC_ROOT: ${{ steps.gcc_root.outcome }}
+          GCC_MODULAR: ${{ steps.gcc_modular.outcome }}
         run: |
           git fetch origin "refs/heads/$env:BRANCH"
           if ($LASTEXITCODE -or (git rev-parse FETCH_HEAD) -ne $env:SOURCE) { throw 'Stale source' }
           if ((git rev-parse HEAD) -ne $env:SOURCE) { throw 'Unexpected checkout' }
           git add test_report.md
-          if ($env:GEN -eq 'success' -and $env:ROOT_BUILD -eq 'success' -and $env:TEST -eq 'success' -and $env:MOD_BUILD -eq 'success' -and $env:MOD_TEST -eq 'success' -and $env:SECURITY -eq 'success' -and $env:COPY -eq 'success') {
+          if ($env:GEN -eq 'success' -and $env:ROOT_BUILD -eq 'success' -and $env:TEST -eq 'success' -and $env:MOD_BUILD -eq 'success' -and $env:MOD_TEST -eq 'success' -and $env:GCC_ROOT -eq 'success' -and $env:GCC_MODULAR -eq 'success' -and $env:SECURITY -eq 'success' -and $env:COPY -eq 'success') {
             git add -f out/build/build_mingw/Weather_Start.exe out/build/build_mingw/WeatherXaml.dll out/build/build_mingw/Weather_Start.exe.sha256 out/build/build_mingw/WeatherXaml.dll.sha256 out/build/build_mingw/WeatherXamlUnload.exe out/build/build_mingw/WeatherXamlUnload.exe.sha256
           } else {
             git rm -f --ignore-unmatch out/build/build_mingw/Weather_Start.exe out/build/build_mingw/WeatherXaml.dll out/build/build_mingw/Weather_Start.exe.sha256 out/build/build_mingw/WeatherXaml.dll.sha256 out/build/build_mingw/WeatherXamlUnload.exe out/build/build_mingw/WeatherXamlUnload.exe.sha256

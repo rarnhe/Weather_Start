@@ -1,4 +1,5 @@
-#include "../src/shared/all.h"
+#include "../src/diagnostics/async_log.h"
+#include "../src/ui/layout_policy.h"
 #include <limits>
 #include <fstream>
 #include <iterator>
