@@ -45,6 +45,15 @@ struct Fixture {
         root.Width(width); root.Measure({width,48}); root.Arrange({0,0,width,48}); root.UpdateLayout();
     }
 };
+void dumpScreen(display::Screen const& screen,watcher::Region const& region) {
+    std::wcerr<<L"Screen "<<screen.status()<<L" area="<<region.area.x<<L","<<region.area.y<<L","<<region.area.width<<L","<<region.area.height<<L" elements="<<screen.elements().size()<<L"\n";
+    for (auto const& e:screen.elements()) {
+        auto b=watcher::bounds(e,region.host);
+        std::wcerr<<L"Peer "<<winrt::get_class_name(e).c_str()<<L" requested="<<e.Width()<<L"x"<<e.Height()
+            <<L" desired="<<e.DesiredSize().Width<<L"x"<<e.DesiredSize().Height<<L" actual="<<e.ActualWidth()<<L"x"<<e.ActualHeight()
+            <<L" bounds="<<b.x<<L","<<b.y<<L","<<b.width<<L","<<b.height<<L" opacity="<<e.Opacity()<<L"\n";
+    }
+}
 int testDiscovery() {
     Fixture f;
     // A root was observed before the weather template existed.
@@ -107,7 +116,7 @@ int testPeerFallback() {
     weather_ipc::Display value{weather_ipc::Mode::normal,L"Title",L"Message"};
     screen.draw(*region,f.weather,value,0);
     f.layoutAt(320);
-    if (!screen.draw(*region,f.weather,value,0) || screen.element().Opacity()!=1) return 51;
+    if (!screen.draw(*region,f.weather,value,0) || screen.element().Opacity()!=1) { dumpScreen(screen,*region); return 51; }
     auto placed=watcher::bounds(screen.element(),f.panel);
     if (std::abs(placed.x-region->area.x)>0.5 || placed.x<before.x+before.width) return 52;
     value={weather_ipc::Mode::mosaic,L"你好 Windows",L""};
@@ -143,7 +152,7 @@ int testNativeRich() {
     if (!region || std::abs(region->area.width-70)>1) return 92;
     weather_ipc::Display value{weather_ipc::Mode::normal,L"CPU",L"25%"};
     screen.draw(*region,f.weather,value,0); f.layoutAt(320);
-    if (!screen.draw(*region,f.weather,value,0) || f.panel.Children().Size()!=5) return 93;
+    if (!screen.draw(*region,f.weather,value,0) || f.panel.Children().Size()!=5) { dumpScreen(screen,*region); return 93; }
     auto title=screen.elements()[0].as<TextBlock>(),message=screen.elements()[2].as<TextBlock>();
     auto a=watcher::bounds(title,f.panel),b=watcher::bounds(message,f.panel);
     if (title.Opacity()!=1 || message.Opacity()!=1 || !layout::fits(a,region->area) ||
@@ -151,7 +160,7 @@ int testNativeRich() {
         title.FontSize()!=f.title.FontSize() || message.FontSize()!=f.message.FontSize()) return 94;
     value.title=std::wstring(80,L'W');
     screen.draw(*region,f.weather,value,0); f.layoutAt(320);
-    if (!screen.draw(*region,f.weather,value,0.1)) return 95;
+    if (!screen.draw(*region,f.weather,value,0.1)) { dumpScreen(screen,*region); return 95; }
     auto clip=title.Clip().as<Media::RectangleGeometry>().Rect();
     if (clip.X<=0 || clip.Width>region->area.width+0.5 || message.Opacity()!=1) return 96;
     value={weather_ipc::Mode::mosaic,L"你好 Windows",L""};
@@ -252,7 +261,7 @@ int exercise(std::string_view scenario) {
     screen.draw(*region,f.weather,value,0);
     f.layoutAt(320);
     if (!screen.draw(*region,f.weather,value,0) || !screen.element() ||
-        screen.element().IsHitTestVisible() || f.panel.Children().Size()!=5) return 11;
+        screen.element().IsHitTestVisible() || f.panel.Children().Size()!=5) { dumpScreen(screen,*region); return 11; }
     auto overlay=screen.element();
     if (screen.elements().size()!=4) return 12;
     for (auto const& e:screen.elements()) {
@@ -275,7 +284,7 @@ int exercise(std::string_view scenario) {
     } else if (scenario=="window") {
         value.title=std::wstring(100,L'W');
         screen.draw(*region,f.weather,value,0); f.layoutAt(320);
-        if (!screen.draw(*region,f.weather,value,0.1)) return 16;
+        if (!screen.draw(*region,f.weather,value,0.1)) { dumpScreen(screen,*region); return 16; }
         auto moved=watcher::bounds(title,f.panel);
         auto clipped=title.Clip().as<Media::RectangleGeometry>().Rect();
         if (moved.x>=region->area.x || clipped.X<=0 || clipped.Width>region->area.width+0.5 ||
