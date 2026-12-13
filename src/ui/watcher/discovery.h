@@ -14,12 +14,12 @@ inline bool candidate(std::wstring_view type,std::wstring_view name) {
 struct Parts { Panel panel{nullptr}; Grid grid{nullptr}; };
 inline Parts parts(FrameworkElement const& button) {
     Parts result;
-    watcher::children(button,[&](auto const& child) {
+    watcher::children(button,[&](DependencyObject const& child) {
         if (result.grid) return;
-        if (auto panel=child.template try_as<Panel>();panel && panel.Name()==panelName) {
+        if (auto panel=child.try_as<Panel>();panel && panel.Name()==panelName) {
             for (auto const& c:panel.Children())
                 if (auto g=c.try_as<Grid>();g && layout::weatherGrid(g.Name())) {
-                    result={panel,g}; break;
+                    result=Parts{panel,g}; break;
                 }
         }
     });
