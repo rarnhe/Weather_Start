@@ -24,7 +24,10 @@ inline bool ancestor(DependencyObject const& node,DependencyObject const& target
     return false;
 }
 inline DependencyObject rootOf(DependencyObject n) {
-    while (auto p=parent(n)) n=p;
+    while (auto p=parent(n)) {
+        if (!p.try_as<UIElement>()) break;
+        n=p;
+    }
     return n;
 }
 inline Grid commonGrid(DependencyObject const& weather,DependencyObject const& start) {
@@ -63,13 +66,15 @@ class GapSensor {
     winrt::weak_ref<FrameworkElement> start;
     winrt::weak_ref<DependencyObject> root;
     std::chrono::steady_clock::time_point retry{};
+    const wchar_t* reason=L"not sampled";
 public:
     void reset() { start={}; root={}; retry={}; }
+    const wchar_t* status() const { return reason; }
     std::optional<Region> sample(Grid const& weather,FrameworkElement const& button) {
-        if (!weather || !button || !visible(weather)) return {};
+        if (!weather || !button || !visible(weather)) { reason=L"weather not visible"; return {}; }
         auto visualRoot=rootOf(weather);
         auto rootUi=visualRoot.try_as<UIElement>();
-        if (!rootUi) return {};
+        if (!rootUi) { reason=L"no visual root"; return {}; }
         auto now=std::chrono::steady_clock::now();
         if (root.get()!=visualRoot) { reset(); root=winrt::make_weak(visualRoot); }
         auto edge=start.get();
@@ -81,9 +86,9 @@ public:
             findStart(visualRoot,rootUi,bounds(weather,rootUi),edge,distance,budget);
             if (edge) start=winrt::make_weak(edge);
         }
-        if (!edge) return {};
+        if (!edge) { reason=L"StartButton not found"; return {}; }
         auto host=commonGrid(weather,edge);
-        if (!host || !visible(host)) return {};
+        if (!host || !visible(host)) { reason=L"no common visible Grid"; return {}; }
         auto region=layout::clearGap(bounds(weather,host),bounds(edge,host),bounds(button,host),
                                      {0,0,host.ActualWidth(),host.ActualHeight()});
         // Respect ancestor clips; never extend into a different XAML island.
@@ -95,7 +100,7 @@ public:
                 }
             }
         }
-        if (!region) return {};
+        if (!region) { reason=L"no clear gap or ancestor clip"; return {}; }
         double scale=1;
         if (auto xr=host.XamlRoot()) scale=xr.RasterizationScale();
         if (!std::isfinite(scale) || scale<=0) scale=1;
@@ -105,7 +110,8 @@ public:
         region->x=std::ceil(region->x*scale)/scale;
         region->y=std::ceil(region->y*scale)/scale;
         region->width=right-region->x; region->height=bottom-region->y;
-        if (!layout::validSize(region->width,region->height)) return {};
+        if (!layout::validSize(region->width,region->height)) { reason=L"gap below one physical pixel"; return {}; }
+        reason=L"measured";
         return Region{host,*region,scale};
     }
 };

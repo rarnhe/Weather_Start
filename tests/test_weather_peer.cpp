@@ -52,7 +52,16 @@ int exercise(std::string_view scenario) {
     geometry::GapSensor sensor;
     display::Screen screen;
     auto region=sensor.sample(f.weather,f.button);
-    if (!region || region->host!=f.root || std::abs(region->area.width-136)>1) return 10;
+    if (!region || region->host!=f.root || std::abs(region->area.width-136)>1) {
+        auto w=geometry::bounds(f.weather,f.root),s=geometry::bounds(f.start,f.root),b=geometry::bounds(f.button,f.root);
+        std::wcerr<<L"Gap status="<<sensor.status()<<L" root="<<f.root.ActualWidth()<<L"x"<<f.root.ActualHeight()
+            <<L" weather="<<w.x<<L","<<w.y<<L","<<w.width<<L","<<w.height
+            <<L" start="<<s.x<<L","<<s.y<<L","<<s.width<<L","<<s.height
+            <<L" button="<<b.x<<L","<<b.y<<L","<<b.width<<L","<<b.height
+            <<L" root type="<<winrt::get_class_name(geometry::rootOf(f.weather)).c_str()
+            <<L" region="<<(region?region->area.width:-1)<<L"\n";
+        return 10;
+    }
     auto before=geometry::bounds(f.weather,f.root);
     weather_ipc::Display value{weather_ipc::Mode::normal,L"Title",L"Message"};
     screen.draw(*region,f.weather,value,0);

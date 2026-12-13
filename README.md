@@ -55,7 +55,7 @@ GCC 版本相同不代表头文件相同。独立 MinGW-Builds 工具链可能�
 
 空字符串恢复默认“你好。”。返回 0 表示接收端接受，不代表实际可见；3 表示接收端不存在；4 表示拒绝或超时。无需重复加载 DLL。C++ 程序也可包含 src/interface/text.h，调用 weather_ipc::sendToTaskbar(L"CPU 25%")。
 
-协议：当前会话 Shell_TrayWnd 所属进程中的消息窗口 WeatherStart.Weather.Cleanup.v1，WM_COPYDATA，dwData=0x57535431，UTF-16LE 含 NUL 结尾，最多 512 个 UTF-16 code units（不含结尾）。拒绝控制字符、内嵌 NUL、无效代理对和非法长度。发送超时 2 秒。仅本机窗口消息，遵守 Windows UIPI，不放宽消息过滤；同一完整性级别的本地程序可更新文字，不是身份认证协议。最后一条有效消息覆盖前一条，卸载或 Explorer 重启后恢复默认。接收端只更新线程安全的文字状态，UI 线程通过原有 250ms 定时器更新已有 TextBlock，重新测量布局。空间不足时仍隐藏，不覆盖原天气卡片。
+协议：当前会话 Shell_TrayWnd 所属进程中的消息窗口 WeatherStart.Weather.Cleanup.v1，WM_COPYDATA，dwData=0x57535431，UTF-16LE 含 NUL 结尾，最多 512 个 UTF-16 code units（不含结尾）。拒绝控制字符、内嵌 NUL、无效代理对和非法长度。发送超时 2 秒。仅本机窗口消息，遵守 Windows UIPI，不放宽消息过滤；同一完整性级别的本地程序可更新文字，不是身份认证协议。最后一条有效消息覆盖前一条，卸载或 Explorer 重启后恢复默认。接收端只更新线程安全的文字状态，UI 线程通过 50ms 定时器更新显示区域与渲染器，天气初始稳定性仍每 250ms 采样。空间不足时仍隐藏，不覆盖原天气卡片。
 
 ## 4. 产物、卸载与诊断
 
