@@ -293,7 +293,9 @@ int testLeftTaskGap() {
     // Nested app list, full-width layout placeholder and nested tray:
     // none of these containers may be mistaken for the last app.
     Grid repeater;repeater.Name(L"TaskbarFrameRepeater");
-    f.root.Children().Clear();f.root.Children().Append(repeater);
+    Grid narrow;narrow.Name(L"NarrowCommonGrid");
+    Media::RectangleGeometry clip;clip.Rect({150,0,250,48});narrow.Clip(clip);
+    f.root.Children().Clear();f.root.Children().Append(narrow);narrow.Children().Append(repeater);
     f.start.HorizontalAlignment(HorizontalAlignment::Left);
     repeater.Children().Append(f.start);
     Grid app1,app2,tray,appList,placeholder,inner,trap;
@@ -309,7 +311,10 @@ int testLeftTaskGap() {
     app1.Margin({48,0,0,0});app2.Margin({88,0,0,0});
     // Outer button includes 80 DIP of transparent leading padding.
     f.button.Width(216);f.button.HorizontalAlignment(HorizontalAlignment::Left);
-    f.panel.HorizontalAlignment(HorizontalAlignment::Right);
+    f.panel.Width(152);f.panel.HorizontalAlignment(HorizontalAlignment::Right);
+    f.weather.HorizontalAlignment(HorizontalAlignment::Right);
+    Border background;background.Name(L"BackgroundElement");background.Width(136);background.Height(40);
+    background.HorizontalAlignment(HorizontalAlignment::Right);f.panel.Children().InsertAt(0,background);
     f.button.Margin({160,0,0,0});repeater.Children().Append(f.button);
     tray.Width(24);tray.Height(40);tray.HorizontalAlignment(HorizontalAlignment::Right);
     trap.Name(L"TaskListButton");trap.Width(24);trap.Height(40);tray.Children().Append(trap);
@@ -332,7 +337,10 @@ int testLeftTaskGap() {
             <<L" x="<<(region?region->area.x:-1)<<L" width="<<(region?region->area.width:-1)<<L"\n";
         return 131;
     }
-    if (watcher::originalRegion(sensor,f.weather,f.button,f.panel)) return 132;
+    if (watcher::originalRegion(sensor,f.weather,f.button,f.panel) ||
+        watcher::leftWeatherEdge(f.weather,f.panel)!=background ||
+        watcher::leftGapHost(f.button,app2,f.root,f.weather,f.panel)!=f.root ||
+        f.root.Children().Size()!=2 || narrow.Clip()!=clip) return 132;
     weather_ipc::Display value{weather_ipc::Mode::normal,L"CPU 25% Memory 8.2GB",L"正常"};
     screen.draw(*region,f.weather,value,0);f.layoutAt(400);
     if (!screen.draw(*region,f.weather,value,0)) {dumpScreen(screen,*region);return 133;}
@@ -355,9 +363,13 @@ int testLeftTaskGap() {
     // Overlap must hide, not select an earlier icon or use the tray side.
     app2.Width(160);f.layoutAt(400);
     if (step() || sensor.measurement() || watcher::originalRegion(sensor,f.weather,f.button,f.panel)) return 140;
-    app2.Width(40);f.layoutAt(400);
+    app2.Width(40);app1.Visibility(Visibility::Collapsed);app2.Visibility(Visibility::Collapsed);f.layoutAt(400);
+    if (step() || sensor.measurement() || sensor.edgeElement()) return 144;
     // Switch back to center alignment without restarting the watcher.
     f.button.Margin({0,0,0,0});f.button.Width(216);
+    narrow.Clip(nullptr);
+    f.panel.Children().RemoveAt(0);f.panel.Width(136);
+    f.weather.HorizontalAlignment(HorizontalAlignment::Left);
     f.panel.HorizontalAlignment(HorizontalAlignment::Left);
     f.start.HorizontalAlignment(HorizontalAlignment::Right);
     app1.Visibility(Visibility::Collapsed);app2.Visibility(Visibility::Collapsed);

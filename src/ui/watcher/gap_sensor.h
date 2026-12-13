@@ -164,9 +164,10 @@ inline void scanTaskIcons(DependencyObject const& n,UIElement const& root,Framew
             type==L"Taskbar.AugmentedEntryPointButton" || trayIdentity(name,type)) {
             scan.note(e,root,L"excluded subtree");return;
         }
-        if (!visible(e)) return;
+        if (e.Visibility()!=Visibility::Visible) return;
         if (taskIconIdentity(name,type,Automation::AutomationProperties::GetAutomationId(e))) {
-            scan.consider(e,root,band);return;
+            if (visible(e)) scan.consider(e,root,band);
+            return;
         }
         // Unknown containers are never themselves a task icon. Descend
         // through wrappers to find the actual buttons, including nested lists.
@@ -178,7 +179,7 @@ inline FrameworkElement lastTaskIcon(UIElement const& root,FrameworkElement cons
                                      FrameworkElement const& weather,std::wstring* trace=nullptr) {
     const auto band=bounds(weather,root);
     unsigned budget=4096;
-    auto repeater=findRepeater(root,start,budget);
+    auto repeater=trace?findRepeater(root,start,budget):FrameworkElement{nullptr};
     EdgeScan scan;scan.trace=trace;
     // Scan the complete root, not just direct repeater children: app
     // buttons may live in a sibling or nested repeater on another build.

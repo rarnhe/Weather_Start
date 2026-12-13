@@ -94,7 +94,7 @@ private:
     display::Screen screen;
     native_peer::Attachment baseline;
     std::wstring lastObservation,lastEdgeTrace,lastHostTrace;
-    std::chrono::steady_clock::time_point nextSample{},lastFrame{},retryAfter{};
+    std::chrono::steady_clock::time_point nextSample{},lastFrame{},retryAfter{},nextLeftFailureLog{};
     layout::Stability stability;
     std::optional<bool> lastVisible;
     std::wstring lastDisplayStatus;
@@ -225,7 +225,15 @@ private:
             gapStatus+=L" overlayWidth="+std::to_wstring(canvas.ActualWidth());
         }
         if (lastExpansion!=gapStatus) {lastExpansion=gapStatus;Log(L"Weather gap overlay: "+gapStatus);}
-        if (lastVisible!=shown || lastDisplayStatus!=status) {
+        const bool leftFailure=!shown && !value.empty() && value.mode!=weather_ipc::Mode::nativeText &&
+            sensor.gapSide()==layout::GapSide::leftOfWeather;
+        const bool heartbeat=leftFailure && now>=nextLeftFailureLog;
+        if (heartbeat) {
+            nextLeftFailureLog=now+std::chrono::seconds(5);
+            Log(L"Weather left failure: "+lastObservation+L"; "+gapStatus);
+        }
+        if (!leftFailure) nextLeftFailureLog={};
+        if (lastVisible!=shown || lastDisplayStatus!=status || heartbeat) {
             lastVisible=shown; lastDisplayStatus=status;
             Log(std::wstring(shown?L"Weather display visible: ":L"Weather display hidden: ")+status+detail+
                 L"; visualProof=manual");

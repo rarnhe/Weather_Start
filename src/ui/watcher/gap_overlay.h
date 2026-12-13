@@ -52,10 +52,12 @@ inline Grid leftGapHost(FrameworkElement const& button,FrameworkElement const& e
             L" usable="+std::to_wstring(candidate?candidate->area.width:0);
         if (candidate && candidate->area.width>width+0.5) {best=g;width=candidate->area.width;}
     };
+    bool reachedRoot=false;
     for (auto p=parent(button);p;p=parent(p)) {
         if (auto g=p.try_as<Grid>();g && containsNode(root,g)) consider(g);
-        if (p==root) break;
+        if (p==root) {reachedRoot=true;break;}
     }
+    if (reachedRoot && best) return best;
     // Descend only through branches containing both endpoints.
     auto walk=[&](auto&& self,DependencyObject const& node,unsigned& budget,unsigned depth)->void {
         if (!node || !budget || depth>80) return;
