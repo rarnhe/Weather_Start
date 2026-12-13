@@ -77,6 +77,37 @@ int testText() {
         sendToProcess(pid,L"late")!=SendResult::absent) return 17;
     return 0;
 }
+int testStartup() {
+    using namespace weather_ipc;
+    unsigned starts=0,sends=0;
+    auto start=[&] { ++starts; return true; };
+    if (deliverWithStartup([&]{++sends;return SendResult::accepted;},start)!=SendResult::accepted ||
+        starts || sends!=1) return 30;
+    if (deliverWithStartup([]{return SendResult::rejected;},start)!=SendResult::rejected || starts) return 31;
+    if (deliverWithStartup([]{return SendResult::absent;},[&]{++starts;return false;})!=SendResult::startupFailed ||
+        starts!=1) return 32;
+    if (deliverWithStartup([]{return SendResult::absent;},start,30,5)!=SendResult::absent || starts!=2) return 33;
+    const auto pid=GetCurrentProcessId();
+    std::atomic_uint calls{};
+    std::shared_ptr<cleanup::Runtime> runtime;
+    std::thread delayed;
+    Display normal{Mode::normal,L"标题",L"消息"};
+    Display mosaic{Mode::mosaic,L"你好 Windows",L""};
+    const auto result=deliverWithStartup([&]{return sendDisplay(pid,normal);},[&]{
+        ++starts;
+        delayed=std::thread([&]{
+            Sleep(100);
+            runtime=cleanup::Runtime::subscribe(1,[&]{return countClose(calls,false);});
+        });
+        return true;
+    },3000,20);
+    if (delayed.joinable()) delayed.join();
+    if (result!=SendResult::accepted || starts!=3 || !runtime || runtime->display()!=normal) return 34;
+    if (deliverWithStartup([&]{return sendDisplay(pid,mosaic);},start)!=SendResult::accepted ||
+        starts!=3 || runtime->display()!=mosaic) return 35;
+    if (cleanup::request(pid)!=cleanup::Result::removed || calls!=1 || findEndpoint(pid)) return 36;
+    return 0;
+}
 int main(int argc,char** argv) {
     if (argc==3 && std::string_view(argv[1])=="text-child") {
         const auto pid=static_cast<DWORD>(std::stoul(argv[2]));
@@ -85,6 +116,7 @@ int main(int argc,char** argv) {
     winrt::init_apartment(winrt::apartment_type::multi_threaded);
     try {
         if (argc==2 && std::string_view(argv[1])=="text") return testText();
+        if (argc==2 && std::string_view(argv[1])=="startup") return testStartup();
         for (int i=0;i<32;++i) {
             const auto result=exercise(GetCurrentProcessId());
             if (result) {

@@ -5,29 +5,8 @@
 #include <iostream>
 #include <winrt/base.h>
 #include <xamlom.h>
-int wmain(int argc,wchar_t** argv){
-    if(argc==2 && std::wstring_view(argv[1])==L"--self-test"){
-        auto h=LoadLibraryExW(L"Windows.UI.Xaml.dll",nullptr,LOAD_LIBRARY_SEARCH_SYSTEM32);
-        if(!h)return 1;
-        auto ok=GetProcAddress(h,"InitializeXamlDiagnosticsEx")!=nullptr;
-        FreeLibrary(h);return ok?0:1;
-    }
-    const std::wstring_view option=argc>1 ? argv[1] : L"";
-    if ((argc==3 && (option==L"--text" || option==L"--mosaic")) ||
-        (argc==4 && option==L"--normal")) {
-        auto result=option==L"--text" ? weather_ipc::sendToTaskbar(argv[2]) :
-            weather_ipc::sendDisplay({option==L"--mosaic" ? weather_ipc::Mode::mosaic : weather_ipc::Mode::normal,
-                                      argv[2],argc==4 ? argv[3] : L""});
-        switch (result) {
-        case weather_ipc::SendResult::accepted: std::wcout<<L"Text accepted (visibility depends on layout).\n"; return 0;
-        case weather_ipc::SendResult::absent: std::wcerr<<L"No active Weather_Start endpoint.\n"; return 3;
-        default: std::wcerr<<L"Text rejected or receiver timed out.\n"; return 4;
-        }
-    }
-    if (argc != 1) {
-        std::wcerr << L"Usage: Weather_Start.exe [--text \"message\" | --normal \"Title\" \"Message\" | --mosaic \"text\"]\nUse WeatherXamlUnload.exe to remove the greeting.\n";
-        return 2;
-    }
+namespace {
+int startWeather() {
     try{
         winrt::init_apartment();
         DWORD pid=0;
@@ -62,4 +41,71 @@ int wmain(int argc,wchar_t** argv){
         std::wcout<<L"Successful endpoints: "<<std::dec<<connected<<L"/20 (not proof of target discovery)\n";
         return connected?0:8;
     }catch(winrt::hresult_error const& e){diagnostics::append(diagnostics::directory(),L"WeatherXaml.log",L"Launcher exception HRESULT="+diagnostics::hr(e.code())+L" "+e.message().c_str());return 9;}catch(...){diagnostics::append(diagnostics::directory(),L"WeatherXaml.log",L"Launcher unknown exception");return 9;}
+}
+void reportEndpoint(weather_ipc::SendResult result,int startupCode) {
+    using weather_ipc::SendResult;
+    const auto dir=diagnostics::directory();
+    const auto pid=weather_ipc::taskbarPid();
+    const auto status=result==SendResult::accepted ? L"accepted" :
+        result==SendResult::absent ? L"absent after wait" :
+        result==SendResult::startupFailed ? L"startup failed" : L"rejected or timed out";
+    diagnostics::append(dir,L"WeatherXaml.log",std::wstring(L"Launcher endpoint: ")+status+
+        L" Explorer PID="+std::to_wstring(pid)+L" startup exit="+std::to_wstring(startupCode));
+}
+int finish(weather_ipc::SendResult result,int startupCode,bool text) {
+    using weather_ipc::SendResult;
+    reportEndpoint(result,startupCode);
+    switch (result) {
+    case SendResult::accepted:
+        std::wcout<<(text?L"Text accepted (visibility depends on layout).\n":L"Weather_Start endpoint ready.\n");
+        return 0;
+    case SendResult::absent:
+        std::wcerr<<L"XAML attach returned success, but no Weather_Start endpoint appeared within 5 seconds.\n"
+            <<L"Check WeatherXaml.log for CreateInstance, SetSite and receiver readiness.\n";
+        return 3;
+    case SendResult::startupFailed:
+        std::wcerr<<L"Weather_Start startup failed (exit "<<startupCode<<L"). Check WeatherXaml.log and the matching WeatherXaml.dll.\n";
+        return 5;
+    default:
+        std::wcerr<<L"Text rejected or receiver timed out. If Explorer still has an older WeatherXaml.dll loaded, "
+            <<L"restart Explorer explicitly with WeatherXamlUnload.exe --restart-explorer, then retry.\n";
+        return 4;
+    }
+}
+}
+int wmain(int argc,wchar_t** argv){
+    if(argc==2 && std::wstring_view(argv[1])==L"--self-test"){
+        auto h=LoadLibraryExW(L"Windows.UI.Xaml.dll",nullptr,LOAD_LIBRARY_SEARCH_SYSTEM32);
+        if(!h)return 1;
+        auto ok=GetProcAddress(h,"InitializeXamlDiagnosticsEx")!=nullptr;
+        FreeLibrary(h);return ok?0:1;
+    }
+    using namespace weather_ipc;
+    const std::wstring_view option=argc>1 ? argv[1] : L"";
+    const bool text=(argc==3 && (option==L"--text" || option==L"--mosaic")) ||
+                    (argc==4 && option==L"--normal");
+    if (!text && argc!=1) {
+        std::wcerr << L"Usage: Weather_Start.exe [--text \"message\" | --normal \"Title\" \"Message\" | --mosaic \"text\"]\nUse WeatherXamlUnload.exe to remove the greeting.\n";
+        return 2;
+    }
+    Display value;
+    if (text) {
+        value={option==L"--mosaic" ? Mode::mosaic : Mode::normal,argv[2],argc==4 ? argv[3] : L""};
+        if (!validDisplay(value)) {
+            std::wcerr<<L"Invalid text: at most 512 UTF-16 units per field, no control characters.\n";
+            return 4;
+        }
+    }
+    int startupCode=0;
+    auto start=[&] {
+        std::wcout<<L"No active endpoint; starting Weather_Start...\n";
+        startupCode=startWeather();
+        return startupCode==0;
+    };
+    auto send=[&] {
+        if (!text) return findEndpoint(taskbarPid()) ? SendResult::accepted : SendResult::absent;
+        return option==L"--text" ? sendToTaskbar(value.title) : sendDisplay(value);
+    };
+    const auto result=deliverWithStartup(send,start);
+    return finish(result,startupCode,text);
 }

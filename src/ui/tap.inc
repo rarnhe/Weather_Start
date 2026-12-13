@@ -85,6 +85,7 @@ struct Tap:implements<Tap,IObjectWithSite,non_agile>{
                 std::lock_guard lock(binding->mutex);
                 runtime=cleanup::Runtime::subscribe(reinterpret_cast<uintptr_t>(binding.get()),
                     [b=binding] { return Binding::closeOnOwner(b); });
+                Log(L"Weather_Start message receiver ready");
                 binding->watcher=make_self<Watcher>(d,runtime);
                 auto result=binding->service->AdviseVisualTreeChange(binding->watcher.get());
                 LogHr(L"AdviseVisualTreeChange",result);
