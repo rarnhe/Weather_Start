@@ -47,7 +47,9 @@ public:
     void hide() { if (overlay && overlay.Opacity()!=0) overlay.Opacity(0); }
     void remove() {
         if (overlay) {
-            if (auto p=geometry::parent(overlay).try_as<Panel>()) {
+            auto p=geometry::parent(overlay).try_as<Panel>();
+            if (!p) p=parent.get();
+            if (p) {
                 uint32_t i{};
                 if (p.Children().IndexOf(overlay,i)) p.Children().RemoveAt(i);
             }

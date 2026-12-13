@@ -51,7 +51,7 @@ int exercise(std::string_view scenario) {
     Fixture f;
     geometry::GapSensor sensor;
     display::Screen screen;
-    auto region=sensor.sample(f.weather,f.button);
+    auto region=sensor.sample(f.weather,f.button,f.root);
     if (!region || region->host!=f.root || std::abs(region->area.width-136)>1) {
         auto w=geometry::bounds(f.weather,f.root),s=geometry::bounds(f.start,f.root),b=geometry::bounds(f.button,f.root);
         std::wcerr<<L"Gap status="<<sensor.status()<<L" root="<<f.root.ActualWidth()<<L"x"<<f.root.ActualHeight()
@@ -116,11 +116,11 @@ int exercise(std::string_view scenario) {
         if (std::none_of(initial.begin(),initial.end(),[](auto v){return v==255;})) return 20;
         if (!screen.draw(*region,f.weather,value,0.1) || std::equal(initial.begin(),initial.end(),bytes)) return 21;
         f.layoutAt(184);
-        if (sensor.sample(f.weather,f.button)) return 22;
+        if (sensor.sample(f.weather,f.button,f.root)) return 22;
         screen.hide();
         if (overlay.Opacity()!=0) return 23;
         f.layoutAt(320);
-        region=sensor.sample(f.weather,f.button);
+        region=sensor.sample(f.weather,f.button,f.root);
         if (!region || !screen.draw(*region,f.weather,value,0)) return 24;
     }
     screen.remove(); screen.remove();

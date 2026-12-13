@@ -50,6 +50,24 @@ inline Grid commonGrid(DependencyObject const& weather,DependencyObject const& s
         if (auto grid=n.try_as<Grid>();grid && ancestor(start,grid)) return grid;
     return nullptr;
 }
+struct Common {
+    bool weather=false,start=false;
+    Grid host{nullptr};
+};
+inline Common commonFrom(DependencyObject const& node,DependencyObject const& weather,
+                         DependencyObject const& start,unsigned& budget,unsigned depth=0) {
+    if (!node || !budget || depth>80) return {};
+    --budget;
+    Common result{node==weather,node==start,nullptr};
+    children(node,[&](auto const& child) {
+        if (!budget || result.host) return;
+        auto found=commonFrom(child,weather,start,budget,depth+1);
+        result.weather|=found.weather; result.start|=found.start;
+        if (found.host) result.host=found.host;
+    });
+    if (!result.host && result.weather && result.start) result.host=node.try_as<Grid>();
+    return result;
+}
 inline bool visible(DependencyObject const& node) {
     for (auto n=node;n;n=parent(n))
         if (auto e=n.try_as<UIElement>();e && e.Visibility()!=Visibility::Visible) return false;
@@ -84,15 +102,17 @@ class GapSensor {
 public:
     void reset() { start={}; root={}; retry={}; }
     const wchar_t* status() const { return reason; }
-    std::optional<Region> sample(Grid const& weather,FrameworkElement const& button) {
+    std::optional<Region> sample(Grid const& weather,FrameworkElement const& button,UIElement rootHint=nullptr) {
         if (!weather || !button || !visible(weather)) { reason=L"weather not visible"; return {}; }
         auto visualRoot=rootOf(weather);
+        if (!rootHint) if (auto xr=button.XamlRoot()) rootHint=xr.Content();
+        if (rootHint && visualRoot==weather) visualRoot=rootHint;
         auto rootUi=visualRoot.try_as<UIElement>();
         if (!rootUi) { reason=L"no visual root"; return {}; }
         auto now=std::chrono::steady_clock::now();
         if (root.get()!=visualRoot) { reset(); root=winrt::make_weak(visualRoot); }
         auto edge=start.get();
-        if (edge && (!ancestor(edge,visualRoot) || !visible(edge))) { start={}; edge=nullptr; retry={}; }
+        if (edge && (!visible(edge) || (!ancestor(edge,visualRoot) && !rootHint))) { start={}; edge=nullptr; retry={}; }
         if (!edge && now>=retry) {
             retry=now+std::chrono::seconds(1);
             unsigned budget=4096;
@@ -104,10 +124,18 @@ public:
                     findStart(candidate,candidate,bounds(weather,candidate),edge,distance,budget);
                 }
             }
+            if (!edge && rootHint && budget) {
+                double distance=1e100;
+                findStart(rootHint,rootHint,bounds(weather,rootHint),edge,distance,budget);
+            }
             if (edge) start=winrt::make_weak(edge);
         }
         if (!edge) { reason=L"StartButton not found"; return {}; }
         auto host=commonGrid(weather,edge);
+        if (!host && rootHint) {
+            unsigned budget=4096;
+            host=commonFrom(rootHint,weather,edge,budget).host;
+        }
         if (!host || !visible(host)) { reason=L"no common visible Grid"; return {}; }
         auto region=layout::clearGap(bounds(weather,host),bounds(edge,host),bounds(button,host),
                                      {0,0,host.ActualWidth(),host.ActualHeight()});
