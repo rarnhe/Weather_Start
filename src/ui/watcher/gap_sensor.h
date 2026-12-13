@@ -314,10 +314,11 @@ public:
             reading=layout::GapReading{left,boundaryBox,p.x,p.y,p.height,requested,measured,revision,side};
             observation=L"last task icon gap measured (read-only)";
         } else {
-            auto plan=layout::panelPlan(bounds(weather,panel),bounds(boundary,panel),bounds(button,panel));
+            const auto buttonBox=bounds(button,panel);
+            auto plan=layout::panelPlan(buttonBox,bounds(boundary,panel),buttonBox);
             if (!plan) {observation=L"no clear StartButton gap";return;}
             requested=plan->width; measured=plan->gap;
-            reading=layout::GapReading{w,boundaryBox,p.x,p.y,p.height,requested,measured,revision,side};
+            reading=layout::GapReading{band,boundaryBox,p.x,p.y,p.height,requested,measured,revision,side};
             observation=L"StartButton gap measured (read-only)";
         }
         if (!reading->valid()) reading.reset();

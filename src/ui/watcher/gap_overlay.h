@@ -19,15 +19,14 @@ inline constexpr wchar_t gapOverlayName[]=L"WeatherStartGapOverlay";
 inline std::optional<Region> sharedGap(Panel const& host,Grid const& weather,
                                        FrameworkElement const& start,FrameworkElement const& button,
                                        layout::GapSide side=layout::GapSide::rightOfWeather,Panel weatherPanel=nullptr) {
-    const auto w=bounds(weather,host),s=bounds(start,host),b=bounds(button,host);
+    const auto s=bounds(start,host),b=bounds(button,host);
     const layout::Box viewport{0,0,host.ActualWidth(),host.ActualHeight()};
     const bool leftAligned=side==layout::GapSide::leftOfWeather;
-    if (!leftAligned && !layout::panelPlan(w,s,b)) return {};
     const auto leftWeather=leftAligned?bounds(leftWeatherEdge(weather,weatherPanel),host):b;
-    auto area=leftAligned?layout::clearGap(s,leftWeather,b,viewport):layout::clearGap(w,s,b,viewport);
+    auto area=leftAligned?layout::clearGap(s,leftWeather,b,viewport):layout::clearGap(b,s,b,viewport);
     if (!area) return {};
-    const double left=(std::max)(area->x,leftAligned?s.x+s.width+layout::startClearance:w.x+w.width+layout::preferredPeerGap);
-    const double right=(std::min)(area->x+area->width,leftAligned?leftWeather.x-layout::preferredPeerGap:s.x-layout::startClearance);
+    const double left=(std::max)(area->x,leftAligned?s.x+s.width+layout::startClearance:b.x+b.width);
+    const double right=(std::min)(area->x+area->width,leftAligned?leftWeather.x:s.x-layout::startClearance);
     area->x=left;area->width=right-left;
     if (!layout::validSize(area->width,area->height)) return {};
     return finishRegion(host,area);
@@ -132,39 +131,23 @@ public:
         }
         // Preflight before inserting a child: a narrow/fully clipped gap must
         // not trigger repeated attach/remove cycles on every 50ms frame.
-        auto original=sensor.gapSide()==layout::GapSide::rightOfWeather?sensor.sample(weather,button,nullptr,panel):std::optional<Region>{};
         auto candidate=sharedGap(host,weather,edge,button,sensor.gapSide(),panel);
-        if (!candidate || (original && candidate->area.width<=original->area.width+0.5)) {
-            detach();reason=L"no additional shared Grid space";return {};
+        if (!candidate) {
+            detach();reason=L"no clear shared Grid space";return {};
         }
         if (!ensure(host)) {reason=L"foreign gap overlay";return {};}
         // Re-read live geometry in the actual mount coordinate system.
-        // Do not depend on the weather panel's Width or the button's right edge.
+        // Use the live outer button edge in center alignment, and the
+        // live weather background edge in left alignment.
         if (!layout::validSize(canvas.ActualWidth(),canvas.ActualHeight())) {
             reason=L"awaiting shared Grid overlay layout";return {};
         }
         auto region=sharedGap(canvas,weather,edge,button,sensor.gapSide(),panel);
         if (!region) {canvas.Opacity(0);reason=L"shared Grid gap clipped";return {};}
-        if (original && region->area.width<=original->area.width+0.5) {
-            canvas.Opacity(0);reason=L"no additional arranged overlay space";return {};
-        }
         if (canvas.Opacity()!=1) canvas.Opacity(1);
         region->sharedOverlay=true;
         reason=L"shared Grid gap ready";
         return region;
     }
 };
-inline std::optional<Region> originalRegion(GapSensor& sensor,Grid const& weather,
-                                            FrameworkElement const& button,Panel const& panel) {
-    // Never fall back to the weather's right side in left alignment:
-    // that side may contain the notification area.
-    if (sensor.gapSide()==layout::GapSide::leftOfWeather) return {};
-    auto original=sensor.sample(weather,button,nullptr,panel);
-    auto const& reading=sensor.measurement();
-    if (!original || !reading) return original;
-    auto area=original->area;
-    area.width=(std::min)(area.x+area.width,reading->proposedWidth-layout::startClearance)-area.x;
-    if (!layout::validSize(area.width,area.height)) return {};
-    return finishRegion(panel,area);
-}
 }

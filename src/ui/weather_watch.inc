@@ -206,7 +206,8 @@ private:
             if (auto trace=expansion.takeTrace();!trace.empty() && trace!=lastHostTrace) {
                 lastHostTrace=trace;Log(L"Weather left host: "+trace);
             }
-            if (!region) region=watcher::originalRegion(sensor,parts.grid,target,parts.panel);
+            // Rich modes must stay outside the selected weather boundary.
+            // Never fall back to a peer inside the outer weather button.
             if (region) {
                 shown=screen.draw(*region,parts.grid,value,dt);
                 detail=std::wstring(region->sharedOverlay?L" mount=sharedGrid":L" mount=weatherPanel")+

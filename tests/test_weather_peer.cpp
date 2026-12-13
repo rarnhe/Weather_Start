@@ -237,7 +237,8 @@ int testGapOverlay() {
     step();f.layoutAt(320);
     auto region=step();
     if (!region || !region->sharedOverlay || region->host!=overlay.element() ||
-        std::abs(region->area.x-152)>0.5 || std::abs(region->area.width-118)>0.5) {
+        std::abs(region->area.x-216)>0.5 || std::abs(region->area.width-54)>0.5 ||
+        std::abs(sensor.measuredGap()-56)>0.5) {
         std::wcerr<<L"Overlay "<<overlay.status()<<L" samples="<<overlay.samples()
             <<L" area="<<(region?region->area.width:-1)<<L" x="<<(region?region->area.x:-1)<<L"\n";
         return 111;
@@ -251,31 +252,36 @@ int testGapOverlay() {
     auto title=screen.element().as<TextBlock>();
     auto t=watcher::bounds(title,region->host);
     auto visible=layout::intersect(t,region->area);
-    if (!visible || visible->x+visible->width<=216 || title.IsHitTestVisible()) return 114;
+    if (!visible || std::abs(visible->x-216)>0.5 || visible->x+visible->width>270.5 || title.IsHitTestVisible()) return 114;
     value={weather_ipc::Mode::mosaic,L"你好 Windows 123456789",L""};
     screen.draw(*region,f.weather,value,0);f.layoutAt(320);
     if (!screen.draw(*region,f.weather,value,0)) {dumpScreen(screen,*region);return 115;}
     auto image=screen.element().as<Image>();
     auto ib=watcher::bounds(image,region->host);
-    if (ib.x+ib.width<=216 || ib.x+ib.width>270.5 || image.Opacity()!=1) return 116;
+    if (std::abs(ib.x-216)>0.5 || ib.x+ib.width>270.5 || image.Opacity()!=1) return 116;
     // A moving StartButton invalidates the overlay immediately.
     f.start.Width(80);f.layoutAt(320);
     if (step() || overlay.element() || f.root.Children().Size()!=2) return 117;
-    auto fallback=watcher::originalRegion(sensor,f.weather,f.button,f.panel);
-    if (!fallback || fallback->sharedOverlay || !layout::fits(fallback->area,{0,0,216,48})) return 118;
-    screen.draw(*fallback,f.weather,value,0);f.layoutAt(320);
-    if (!screen.draw(*fallback,f.weather,value,0)) return 119;
+    // No rich peer may fall back inside the weather button while unstable.
+    if (overlay.element()) return 118;
+    screen.hide();
+    if (image.Opacity()!=0) return 119;
     for (int i=0;i<3;++i) step();
     f.layoutAt(320);region=step();
-    if (!region || std::abs(region->area.width-86)>0.5) return 120;
+    if (!region || std::abs(region->area.x-216)>0.5 || std::abs(region->area.width-22)>0.5) return 120;
     screen.draw(*region,f.weather,value,0);f.layoutAt(320);
     if (!screen.draw(*region,f.weather,value,0)) return 121;
-    f.start.Visibility(Visibility::Collapsed);f.layoutAt(320);
+    // Resize only the outer button, leaving the ContentGrid unchanged.
+    f.button.Width(220);f.layoutAt(320);
+    if (step() || overlay.element() || std::abs(sensor.measuredGap()-20)>0.5) return 127;
+    for (int i=0;i<3;++i) step();f.layoutAt(320);region=step();
+    if (!region || std::abs(region->area.x-220)>0.5 || std::abs(region->area.width-18)>0.5) return 128;
+    f.button.Width(216);f.start.Visibility(Visibility::Collapsed);f.layoutAt(320);
     if (step() || overlay.element()) return 122;
     screen.remove();overlay.reset();overlay.reset();f.layoutAt(320);
     if (f.root.Children().Size()!=2 || f.panel.Children().Size()!=1 || f.panel.Width()!=152 ||
         f.button.Width()!=216 || f.weather.Width()!=136) return 123;
-    // A gap no wider than the original button never creates a Canvas.
+    // An overlapping or touching StartButton never creates a Canvas.
     f.start.Visibility(Visibility::Visible);f.start.Width(104);f.layoutAt(320);sensor.rediscover();
     for (int i=0;i<8;++i) if (step() || overlay.element() || f.root.Children().Size()!=2) return 126;
     overlay.reset();f.start.Width(80);f.layoutAt(320);
@@ -331,14 +337,13 @@ int testLeftTaskGap() {
     step();f.layoutAt(400);auto region=step();
     if (!region || sensor.gapSide()!=layout::GapSide::leftOfWeather ||
         sensor.edgeElement()!=app2 || std::abs(sensor.measuredGap()-112)>0.5 ||
-        std::abs(region->area.x-130)>0.5 || std::abs(region->area.width-104)>0.5) {
+        std::abs(region->area.x-130)>0.5 || std::abs(region->area.width-110)>0.5 || std::abs(region->area.x+region->area.width-240)>0.5) {
         std::wcerr<<L"Left gap "<<overlay.status()<<L" gap="<<sensor.measuredGap()
             <<L" edge="<<(sensor.edgeElement()?sensor.edgeElement().Name().c_str():L"none")
             <<L" x="<<(region?region->area.x:-1)<<L" width="<<(region?region->area.width:-1)<<L"\n";
         return 131;
     }
-    if (watcher::originalRegion(sensor,f.weather,f.button,f.panel) ||
-        watcher::leftWeatherEdge(f.weather,f.panel)!=background ||
+    if (watcher::leftWeatherEdge(f.weather,f.panel)!=background ||
         watcher::leftGapHost(f.button,app2,f.root,f.weather,f.panel)!=f.root ||
         f.root.Children().Size()!=2 || narrow.Clip()!=clip) return 132;
     weather_ipc::Display value{weather_ipc::Mode::normal,L"CPU 25% Memory 8.2GB",L"正常"};
@@ -350,19 +355,19 @@ int testLeftTaskGap() {
     screen.draw(*region,f.weather,value,0);f.layoutAt(400);
     if (!screen.draw(*region,f.weather,value,0)) return 135;
     auto image=watcher::bounds(screen.element(),region->host);
-    if (!layout::fits(image,region->area) || image.x+image.width>234.5) return 136;
+    if (!layout::fits(image,region->area) || image.x+image.width>240.5) return 136;
     // Newly added icon immediately invalidates the current gap.
     Grid app3;app3.Name(L"TaskListLabeledButton");app3.Width(40);app3.Height(40);
     app3.HorizontalAlignment(HorizontalAlignment::Left);app3.Margin({128,0,0,0});
     inner.Children().Append(app3);f.layoutAt(400);
     if (step() || overlay.element() || sensor.edgeElement()!=app3) return 137;
     for (int i=0;i<3;++i) step();f.layoutAt(400);region=step();
-    if (!region || std::abs(region->area.x-170)>0.5 || std::abs(region->area.width-64)>0.5) return 138;
+    if (!region || std::abs(region->area.x-170)>0.5 || std::abs(region->area.width-70)>0.5) return 138;
     app3.Visibility(Visibility::Collapsed);f.layoutAt(400);
     if (step() || overlay.element() || sensor.edgeElement()!=app2) return 139;
     // Overlap must hide, not select an earlier icon or use the tray side.
     app2.Width(160);f.layoutAt(400);
-    if (step() || sensor.measurement() || watcher::originalRegion(sensor,f.weather,f.button,f.panel)) return 140;
+    if (step() || sensor.measurement() || overlay.element()) return 140;
     app2.Width(40);app1.Visibility(Visibility::Collapsed);app2.Visibility(Visibility::Collapsed);f.layoutAt(400);
     if (step() || sensor.measurement() || sensor.edgeElement()) return 144;
     // Switch back to center alignment without restarting the watcher.
@@ -376,7 +381,7 @@ int testLeftTaskGap() {
     f.layoutAt(400);
     if (step() || sensor.gapSide()!=layout::GapSide::rightOfWeather || sensor.edgeElement()!=f.start) return 141;
     for (int i=0;i<3;++i) step();f.layoutAt(400);region=step();
-    if (!region || std::abs(region->area.x-142)>0.5 || std::abs(region->area.width-208)>0.5) return 142;
+    if (!region || std::abs(region->area.x-216)>0.5 || std::abs(region->area.width-134)>0.5) return 142;
     screen.remove();overlay.reset();
     if (f.button.Width()!=216 || f.panel.Width()!=136 || f.root.Children().Size()!=1 ||
         repeater.Children().Size()!=5 || inner.Children().Size()!=3 || tray.Width()!=24) return 143;
@@ -385,9 +390,9 @@ int testLeftTaskGap() {
 int testReadOnlyWatcher() {
     Fixture f;
     watcher::GapSensor sensor;
-    f.panel.MaxWidth(136);
+    f.panel.MaxWidth(136);f.button.Width(216);f.layoutAt(320);
     sensor.observe(f.weather,f.button,f.root,f.panel);
-    if (f.panel.Width()!=136 || sensor.measuredGap()!=136 || sensor.requestedWidth()!=272) return 63;
+    if (f.panel.Width()!=136 || sensor.measuredGap()!=56 || sensor.requestedWidth()!=272) return 63;
     f.panel.ClearValue(FrameworkElement::WidthProperty());
     f.layoutAt(320);
     sensor.observe(f.weather,f.button,f.root,f.panel);
@@ -438,7 +443,7 @@ int exercise(std::string_view scenario) {
     display::Screen screen;
     auto region=sensor.sample(f.weather,f.button,f.root,f.panel);
     sensor.observe(f.weather,f.button,f.root,f.panel);
-    if (f.panel.Width()!=136 || sensor.measuredGap()!=136) return 60;
+    if (f.panel.Width()!=136 || sensor.measurement() || sensor.measuredGap()!=0) return 60;
     f.layoutAt(320);
     region=sensor.sample(f.weather,f.button,f.root,f.panel);
     if (!region || region->host!=f.panel || std::abs(region->area.width-130)>1) {
@@ -534,7 +539,7 @@ int exercise(std::string_view scenario) {
         f.layoutAt(320);
         auto updated=sensor.sample(f.weather,f.button,f.root,f.panel);
         sensor.observe(f.weather,f.button,f.root,f.panel);
-        if (!updated || std::abs(updated->area.width-130)>1 || std::abs(sensor.measuredGap()-120)>1 || f.panel.Width()!=136) return 29;
+        if (!updated || std::abs(updated->area.width-130)>1 || sensor.measurement() || sensor.measuredGap()!=0 || f.panel.Width()!=136) return 29;
     }
     screen.remove(); screen.remove(); sensor.reset();
     if (f.panel.Width()!=136) return 62;
