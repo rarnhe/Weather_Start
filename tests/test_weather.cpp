@@ -48,6 +48,11 @@ int main(int argc, char** argv) {
         auto centered=besideWeather({-32,0,216,48},{8,4,136,40},36,16);
         if (!centered || centered->x!=148 ||
             besideWeather({-32,0,216,48},{8,4,136,40},39,16)) return 15;
+        auto rich=richPeerRegion(button,weather);
+        if (!rich || rich->x!=146 || rich->width!=58 || rich->height!=48 ||
+            rich->x+rich->width!=button.x+button.width ||
+            richPeerRegion({0,0,146,48},{4,4,136,40}) ||
+            richPeerRegion({0,0,145,48},{4,4,136,40})) return 16;
         weather.x=120;
         if (besideWeather(button,weather,42,18)) return 14;
         return 0;

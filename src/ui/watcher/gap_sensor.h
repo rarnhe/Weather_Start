@@ -149,9 +149,9 @@ public:
         }
         const auto w=bounds(weather,panel), b=bounds(button,panel);
         if (!layout::fits(w,b)) { reason=L"weather geometry awaiting layout"; return {}; }
-        const double left=w.x+w.width, right=b.x+b.width;
-        if (!layout::validSize(right-left,b.height)) { reason=L"no native button peer space"; return {}; }
-        auto region=finishRegion(panel,layout::Box{left,b.y,right-left,b.height});
+        auto area=layout::richPeerRegion(b,w);
+        if (!area) { reason=L"no native button peer space after inset"; return {}; }
+        auto region=finishRegion(panel,area);
         reason=region?L"measured original button peer gap":L"native weather peer clipped";
         return region;
     }

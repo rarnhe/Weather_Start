@@ -1,4 +1,6 @@
 #include "../src/unload/cleanup_runtime.h"
+#include "../src/launcher/arguments.h"
+#include <initializer_list>
 #include <atomic>
 #include <iostream>
 
@@ -34,7 +36,7 @@ int testText() {
     if (sendToProcess(pid,L"test")!=SendResult::absent) return 10;
     std::atomic_uint calls{};
     auto runtime=cleanup::Runtime::subscribe(1,[&] { return countClose(calls,false); });
-    if (runtime->displayText()!=Greeting) return 11;
+    if (runtime->displayText()!=Greeting || runtime->display().mode!=Mode::nativeText) return 11;
     // Real cross-process WM_COPYDATA: the child sends to the parent's receiver.
     wchar_t exe[32768]{};
     const DWORD len=GetModuleFileNameW(nullptr,exe,32768);
@@ -49,7 +51,7 @@ int testText() {
     DWORD result=1;
     if (wait==WAIT_OBJECT_0) GetExitCodeProcess(child.hProcess,&result);
     CloseHandle(child.hProcess);
-    if (wait!=WAIT_OBJECT_0 || result!=0 || runtime->displayText()!=L"温度 25°C") return 12;
+    if (wait!=WAIT_OBJECT_0 || result!=0 || runtime->displayText()!=L"温度 25°C" || runtime->display().mode!=Mode::nativeText) return 12;
     if (sendToProcess(pid,std::wstring(maxUnits+1,L'x'))!=SendResult::rejected ||
         sendToProcess(pid,L"line\nbreak")!=SendResult::rejected) return 13;
     HWND endpoint=FindWindowExW(HWND_MESSAGE,nullptr,windowClass,nullptr);
@@ -72,9 +74,41 @@ int testText() {
     if (sendDisplay(pid,{Mode::mosaic,L"x",L"invalid"})!=SendResult::rejected ||
         sendDisplay(pid,{static_cast<Mode>(3),L"x",L""})!=SendResult::rejected ||
         runtime->display()!=mosaic) return 21;
+    Display upper{Mode::normal,L"标题",L""}, lower{Mode::normal,L"",L"消息"};
+    if (sendDisplay(pid,upper)!=SendResult::accepted || runtime->display()!=upper ||
+        sendDisplay(pid,lower)!=SendResult::accepted || runtime->display()!=lower ||
+        sendDisplay(pid,Display{})!=SendResult::rejected) return 22;
+    wchar_t nativeWire[]={0,L'x',0,0};
+    COPYDATASTRUCT invalidMode{displayMessage,sizeof(nativeWire),nativeWire};
+    if (!SendMessageTimeoutW(endpoint,WM_COPYDATA,0,reinterpret_cast<LPARAM>(&invalidMode),SMTO_ABORTIFHUNG,2000,&ack) ||
+        ack!=0 || runtime->display()!=lower) return 23;
     if (sendToProcess(pid,L"")!=SendResult::accepted || runtime->display()!=Display{}) return 16;
     if (cleanup::request(pid)!=cleanup::Result::removed || calls!=1 ||
         sendToProcess(pid,L"late")!=SendResult::absent) return 17;
+    return 0;
+}
+int testArguments() {
+    using namespace launcher_cli;
+    using namespace weather_ipc;
+    auto parseList=[](std::initializer_list<wchar_t const*> args) {
+        return parse(static_cast<int>(args.size()),args.begin());
+    };
+    if (parseList({}).action!=Action::startup || parseList({L"--self-test"}).action!=Action::selfTest) return 40;
+    auto one=parseList({L"你好 Windows"}),two=parseList({L"CPU 25% Memory 8.2GB",L"正常"});
+    if (one.action!=Action::display || one.value!=Display{Mode::mosaic,L"你好 Windows",L""} ||
+        two.action!=Action::display || two.value!=Display{Mode::normal,L"CPU 25% Memory 8.2GB",L"正常"}) return 41;
+    auto upper=parseList({L"CPU",L""}),lower=parseList({L"",L"正常"}),blank=parseList({L""}),both=parseList({L"",L""});
+    if (upper.action!=Action::display || upper.value!=Display{Mode::normal,L"CPU",L""} ||
+        lower.action!=Action::display || lower.value!=Display{Mode::normal,L"",L"正常"} ||
+        blank.action!=Action::display || blank.value!=Display{Mode::mosaic,L"",L""} ||
+        both.action!=Action::display || both.value!=Display{Mode::normal,L"",L""}) return 42;
+    for (auto option:{L"--text",L"--normal",L"--mosaic",L"--unknown-option",L"--self-test"})
+        if (parseList({option,L"x"}).action!=Action::usage) return 43;
+    if (parseList({L"a",L"b",L"c"}).action!=Action::usage ||
+        parseList({L"line\nbreak"}).action!=Action::invalid) return 44;
+    std::wstring longText(maxUnits+1,L'x');
+    if (parseList({longText.c_str()}).action!=Action::invalid ||
+        parseList({L"ok",longText.c_str()}).action!=Action::invalid) return 45;
     return 0;
 }
 int testStartup() {
@@ -113,6 +147,7 @@ int main(int argc,char** argv) {
         const auto pid=static_cast<DWORD>(std::stoul(argv[2]));
         return weather_ipc::sendToProcess(pid,L"温度 25°C")==weather_ipc::SendResult::accepted ? 0 : 1;
     }
+    if (argc==2 && std::string_view(argv[1])=="arguments") return testArguments();
     winrt::init_apartment(winrt::apartment_type::multi_threaded);
     try {
         if (argc==2 && std::string_view(argv[1])=="text") return testText();

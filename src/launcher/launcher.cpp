@@ -1,6 +1,6 @@
 #include "../diagnostics/diagnostics.h"
 #include "../ui/identity.h"
-#include "../interface/text.h"
+#include "arguments.h"
 #include <filesystem>
 #include <iostream>
 #include <winrt/base.h>
@@ -74,28 +74,24 @@ int finish(weather_ipc::SendResult result,int startupCode,bool text) {
 }
 }
 int wmain(int argc,wchar_t** argv){
-    if(argc==2 && std::wstring_view(argv[1])==L"--self-test"){
+    const auto command=launcher_cli::parse(argc-1,argv+1);
+    using launcher_cli::Action;
+    if(command.action==Action::selfTest){
         auto h=LoadLibraryExW(L"Windows.UI.Xaml.dll",nullptr,LOAD_LIBRARY_SEARCH_SYSTEM32);
         if(!h)return 1;
         auto ok=GetProcAddress(h,"InitializeXamlDiagnosticsEx")!=nullptr;
         FreeLibrary(h);return ok?0:1;
     }
     using namespace weather_ipc;
-    const std::wstring_view option=argc>1 ? argv[1] : L"";
-    const bool text=(argc==3 && (option==L"--text" || option==L"--mosaic")) ||
-                    (argc==4 && option==L"--normal");
-    if (!text && argc!=1) {
-        std::wcerr << L"Usage: Weather_Start.exe [--text \"message\" | --normal \"Title\" \"Message\" | --mosaic \"text\"]\nUse WeatherXamlUnload.exe to remove the greeting.\n";
+    if (command.action==Action::usage) {
+        std::wcerr << L"Usage: Weather_Start.exe [\"mosaic text\" | \"Title\" \"Message\"]\nUse WeatherXamlUnload.exe to remove the greeting.\n";
         return 2;
     }
-    Display value;
-    if (text) {
-        value={option==L"--mosaic" ? Mode::mosaic : Mode::normal,argv[2],argc==4 ? argv[3] : L""};
-        if (!validDisplay(value)) {
-            std::wcerr<<L"Invalid text: at most 512 UTF-16 units per field, no control characters.\n";
-            return 4;
-        }
+    if (command.action==Action::invalid) {
+        std::wcerr<<L"Invalid text: at most 512 UTF-16 units per field, no control characters.\n";
+        return 4;
     }
+    const bool text=command.action==Action::display;
     int startupCode=0;
     auto start=[&] {
         std::wcout<<L"No active endpoint; starting Weather_Start...\n";
@@ -104,7 +100,7 @@ int wmain(int argc,wchar_t** argv){
     };
     auto send=[&] {
         if (!text) return findEndpoint(taskbarPid()) ? SendResult::accepted : SendResult::absent;
-        return option==L"--text" ? sendToTaskbar(value.title) : sendDisplay(value);
+        return sendDisplay(command.value);
     };
     const auto result=deliverWithStartup(send,start);
     return finish(result,startupCode,text);

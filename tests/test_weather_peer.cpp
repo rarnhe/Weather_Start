@@ -111,7 +111,7 @@ int testPeerFallback() {
     watcher::GapSensor sensor;
     display::Screen screen;
     auto region=sensor.sample(f.weather,f.button,f.root,f.panel);
-    if (!region || region->host!=f.panel || std::abs(region->area.width-80)>1) return 50;
+    if (!region || region->host!=f.panel || std::abs(region->area.width-74)>1) return 50;
     auto before=watcher::bounds(f.weather,f.panel);
     weather_ipc::Display value{weather_ipc::Mode::normal,L"Title",L"Message"};
     screen.draw(*region,f.weather,value,0);
@@ -147,9 +147,10 @@ int testNativeRich() {
     if (!baseline.install(f.panel,f.weather)) return 90;
     f.layoutAt(320);
     if (native_peer::position(baseline.text(),f.panel,f.weather,f.button)!=native_peer::Placement::visible) return 91;
+    const auto baselineX=watcher::bounds(baseline.text(),f.panel).x;
     baseline.remove();
     auto region=sensor.sample(f.weather,f.button,f.root,f.panel);
-    if (!region || std::abs(region->area.width-70)>1) return 92;
+    if (!region || std::abs(region->area.width-64)>1 || std::abs(region->area.x-baselineX)>0.5) return 92;
     weather_ipc::Display value{weather_ipc::Mode::normal,L"CPU",L"25%"};
     screen.draw(*region,f.weather,value,0); f.layoutAt(320);
     if (!screen.draw(*region,f.weather,value,0) || f.panel.Children().Size()!=5) { dumpScreen(screen,*region); return 93; }
@@ -158,6 +159,17 @@ int testNativeRich() {
     if (title.Opacity()!=1 || message.Opacity()!=1 || !layout::fits(a,region->area) ||
         !layout::fits(b,region->area) || a.y+a.height>b.y+0.5 ||
         title.FontSize()!=f.title.FontSize() || message.FontSize()!=f.message.FontSize()) return 94;
+    // Empty second argument remains normal; preserve its vertical row slot.
+    const auto titleY=a.y,messageY=b.y;
+    value.message=L"";
+    screen.draw(*region,f.weather,value,0); f.layoutAt(320);
+    if (!screen.draw(*region,f.weather,value,0) || screen.elements().size()!=4 ||
+        title.Opacity()!=1 || message.Opacity()!=0 ||
+        std::abs(watcher::bounds(title,f.panel).y-titleY)>0.5) return 102;
+    value.title=L""; value.message=L"25%";
+    screen.draw(*region,f.weather,value,0); f.layoutAt(320);
+    if (!screen.draw(*region,f.weather,value,0) || title.Opacity()!=0 || message.Opacity()!=1 ||
+        std::abs(watcher::bounds(message,f.panel).y-messageY)>0.5) return 103;
     value.title=std::wstring(80,L'W');
     screen.draw(*region,f.weather,value,0); f.layoutAt(320);
     if (!screen.draw(*region,f.weather,value,0.1)) { dumpScreen(screen,*region); return 95; }
@@ -167,7 +179,8 @@ int testNativeRich() {
     screen.draw(*region,f.weather,value,0); f.layoutAt(320);
     if (!screen.draw(*region,f.weather,value,0) || f.panel.Children().Size()!=2) return 97;
     auto image=screen.element().try_as<Image>();
-    if (!image || image.Opacity()!=1 || !layout::fits(watcher::bounds(image,f.panel),region->area)) return 98;
+    if (!image || image.Opacity()!=1 || !layout::fits(watcher::bounds(image,f.panel),region->area) ||
+        std::abs(watcher::bounds(image,f.panel).x-region->area.x)>0.5) return 98;
     screen.remove();
     if (f.panel.Children().Size()!=1 || f.panel.Width()!=152 || f.panel.MaxWidth()!=152 ||
         f.button.Width()!=216 || f.weather.Width()!=136) return 99;
@@ -235,7 +248,7 @@ int exercise(std::string_view scenario) {
     if (f.panel.Width()!=136 || sensor.measuredGap()!=136) return 60;
     f.layoutAt(320);
     region=sensor.sample(f.weather,f.button,f.root,f.panel);
-    if (!region || region->host!=f.panel || std::abs(region->area.width-136)>1) {
+    if (!region || region->host!=f.panel || std::abs(region->area.width-130)>1) {
         auto w=watcher::bounds(f.weather,f.root),s=watcher::bounds(f.start,f.root),b=watcher::bounds(f.button,f.root);
         std::wcerr<<L"Gap status="<<sensor.status()<<L" root="<<f.root.ActualWidth()<<L"x"<<f.root.ActualHeight()
             <<L" weather="<<w.x<<L","<<w.y<<L","<<w.width<<L","<<w.height
@@ -328,7 +341,7 @@ int exercise(std::string_view scenario) {
         f.layoutAt(320);
         auto updated=sensor.sample(f.weather,f.button,f.root,f.panel);
         sensor.observe(f.weather,f.button,f.root,f.panel);
-        if (!updated || std::abs(updated->area.width-136)>1 || std::abs(sensor.measuredGap()-120)>1 || f.panel.Width()!=136) return 29;
+        if (!updated || std::abs(updated->area.width-130)>1 || std::abs(sensor.measuredGap()-120)>1 || f.panel.Width()!=136) return 29;
     }
     screen.remove(); screen.remove(); sensor.reset();
     if (f.panel.Width()!=136) return 62;

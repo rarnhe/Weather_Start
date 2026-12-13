@@ -29,9 +29,10 @@ inline bool valid(std::wstring_view value) {
     }
     return true;
 }
-enum class Mode : wchar_t { normal=1, mosaic=2 };
+// nativeText is internal (default/WST1); WST2 wire codes remain 1 and 2.
+enum class Mode : wchar_t { nativeText=0, normal=1, mosaic=2 };
 struct Display {
-    Mode mode=Mode::normal;
+    Mode mode=Mode::nativeText;
     std::wstring title=Greeting, message;
     bool operator==(Display const&) const = default;
 };

@@ -51,6 +51,7 @@ function Compare-Or-Write([string]$Name, [string]$Value) {
 $headers = @(
     'ui/identity.h',
     'interface/text.h',
+    'launcher/arguments.h',
     'diagnostics/diagnostics.h',
     'diagnostics/async_log.h',
     'ui/watcher/layout_policy.h',
