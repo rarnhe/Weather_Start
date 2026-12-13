@@ -96,8 +96,14 @@ public:
         if (!edge && now>=retry) {
             retry=now+std::chrono::seconds(1);
             unsigned budget=4096;
-            double distance=1e100;
-            findStart(visualRoot,rootUi,bounds(weather,rootUi),edge,distance,budget);
+            // Search progressively wider common containers. Island-internal
+            // roots may not expose the same coordinate space as the taskbar.
+            for (auto n=parent(weather);n && budget && !edge;n=parent(n)) {
+                if (auto candidate=n.try_as<Grid>()) {
+                    double distance=1e100;
+                    findStart(candidate,candidate,bounds(weather,candidate),edge,distance,budget);
+                }
+            }
             if (edge) start=winrt::make_weak(edge);
         }
         if (!edge) { reason=L"StartButton not found"; return {}; }

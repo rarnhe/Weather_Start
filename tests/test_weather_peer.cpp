@@ -63,6 +63,14 @@ int exercise(std::string_view scenario) {
             <<L" startName="<<f.start.Name().c_str()<<L" visible="<<geometry::visible(f.start)
             <<L" rootVisualChildren="<<Media::VisualTreeHelper::GetChildrenCount(f.root)
             <<L" region="<<(region?region->area.width:-1)<<L"\n";
+        for (DependencyObject n=f.weather;n;n=geometry::parent(n)) {
+            auto e=n.try_as<FrameworkElement>();
+            std::wcerr<<L"Ancestor "<<winrt::get_class_name(n).c_str()<<L" "<<(e?e.Name().c_str():L"")
+                <<L" isFixture="<<(n==f.root)<<L" children="<<Media::VisualTreeHelper::GetChildrenCount(n)<<L"\n";
+        }
+        FrameworkElement direct{nullptr}; double distance=1e100; unsigned budget=4096;
+        geometry::findStart(f.root,f.root,w,direct,distance,budget);
+        std::wcerr<<L"Direct fixture search="<<static_cast<bool>(direct)<<L"\n";
         return 10;
     }
     auto before=geometry::bounds(f.weather,f.root);
