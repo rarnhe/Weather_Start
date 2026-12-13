@@ -1,7 +1,7 @@
 [CmdletBinding()]
 param(
     [ValidateRange(1,168)][int]$Hours = 2,
-    [string]$BinaryDirectory = (Join-Path (Split-Path -Parent $PSScriptRoot) 'delivery'),
+    [string]$BinaryDirectory = (Join-Path (Split-Path -Parent $PSScriptRoot) 'out/build/build_mingw'),
     [string]$OutputPath = (Join-Path $BinaryDirectory 'WeatherSecurity.log'),
     [datetime]$Since = [datetime]::MinValue,
     [switch]$SelfTest

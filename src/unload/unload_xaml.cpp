@@ -1,4 +1,4 @@
-#include "../main.h"
+#include "../shared/all.h"
 #include <restartmanager.h>
 #include <iostream>
 #include <string_view>
