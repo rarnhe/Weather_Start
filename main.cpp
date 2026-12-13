@@ -1,9 +1,8 @@
 #include "main.h"
-
+// GENERATED from src by build_main.bat; do not edit manually.
 #if defined(WEATHER_BUILD_LAUNCHER) && defined(WEATHER_BUILD_DLL)
 #error Select exactly one Weather_Start entry point
 #elif defined(WEATHER_BUILD_LAUNCHER)
-// Launcher entry point
 #include <filesystem>
 #include <iostream>
 #include <winrt/base.h>

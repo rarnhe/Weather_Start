@@ -1,6 +1,5 @@
 #pragma once
-
-// Weather_Start shared modules. Keep each namespace independent and testable.
+// GENERATED from src by build_main.bat; do not edit manually.
 
 // ===== shared =====
 #include <windows.h>
@@ -9,6 +8,7 @@ inline constexpr CLSID TapId={0x41e438b1,0x7914,0x4c6c,{0x92,0x4a,0x3f,0xb9,0x73
 inline constexpr wchar_t Greeting[]=L"你好。";
 inline constexpr wchar_t Marker[]=L"WeatherStartHello";
 inline constexpr bool WeatherButton(std::wstring_view name){return name==L"Taskbar.AugmentedEntryPointButton";}
+
 
 // ===== diagnostics =====
 #include <windows.h>
@@ -69,6 +69,7 @@ inline std::wstring clean(std::wstring_view value) {
     return s;
 }
 }
+
 
 // ===== async_log =====
 #include <algorithm>
@@ -184,6 +185,7 @@ private:
 };
 }
 
+
 // ===== layout_policy =====
 #include <cmath>
 #include <string_view>
@@ -212,6 +214,7 @@ inline std::optional<Box> besideWeather(Box button, Box weather, double width, d
 }
 inline constexpr bool weatherGrid(std::wstring_view name){return name==L"AugmentedEntryPointContentGrid";}
 }
+
 
 // ===== weather_state =====
 #include <optional>
@@ -248,6 +251,8 @@ private:
     unsigned count=0;
 };
 }
+
+
 
 // ===== greeting =====
 #undef GetCurrentTime
@@ -361,6 +366,7 @@ inline Placement position(TextBlock const& text, Panel const& panel, Grid const&
 }
 }
 
+
 // ===== cleanup_request =====
 #include <windows.h>
 #include <iostream>
@@ -405,6 +411,7 @@ inline int removeCurrentGreeting() {
     }
 }
 }
+
 
 // ===== cleanup_runtime =====
 #include <winrt/Windows.Foundation.h>
