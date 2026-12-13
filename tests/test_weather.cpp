@@ -25,6 +25,15 @@ int main(int argc, char** argv) {
         if (gate.observe({},now+std::chrono::seconds(1)) || gate.samples()) return 46;
         return 0;
     }
+    if (scenario=="left-gap") {
+        auto gap=leftTaskGap({240,0,136,48},{88,4,40,40},{0,0,400,48});
+        if (!gap || gap->x!=128 || gap->width!=112 || gap->height!=48) return 47;
+        if (leftTaskGap({240,0,136,48},{220,4,40,40},{0,0,400,48}) ||
+            leftTaskGap({240,0,136,48},{88,50,40,40},{0,0,400,48})) return 48;
+        GapReading a{{240,0,136,48},{88,4,40,40},240,0,48,112,112,1,GapSide::leftOfWeather};
+        auto b=a;b.side=GapSide::rightOfWeather;
+        return a.valid() && !a.matches(b)?0:49;
+    }
     if (scenario=="gap") {
         auto gap=clearGap({0,4,136,40},{240,4,48,40},{0,0,136,48},{0,0,320,48});
         if (!gap || gap->x!=136 || gap->width!=104 || gap->height!=48) return 20;

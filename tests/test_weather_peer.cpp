@@ -288,6 +288,81 @@ int testGapOverlay() {
     if (f.root.Children().Size()!=3 || f.root.Children().GetAt(2)!=foreign) return 125;
     return 0;
 }
+int testLeftTaskGap() {
+    Fixture f;
+    // Use the actual repeater name and direct children, including an unknown
+    // future app-button class, and a tray to the right of weather.
+    Grid repeater;repeater.Name(L"TaskbarFrameRepeater");
+    f.root.Children().Clear();f.root.Children().Append(repeater);
+    f.start.HorizontalAlignment(HorizontalAlignment::Left);
+    repeater.Children().Append(f.start);
+    Grid app1,app2,tray;
+    app1.Name(L"TaskListButton");app2.Name(L"FutureAppButton");
+    tray.Name(L"SystemTrayFrame");
+    for (auto const& app:{app1,app2}) {
+        app.Width(40);app.Height(40);app.HorizontalAlignment(HorizontalAlignment::Left);
+        repeater.Children().Append(app);
+    }
+    app1.Margin({48,0,0,0});app2.Margin({88,0,0,0});
+    f.button.Width(136);f.button.HorizontalAlignment(HorizontalAlignment::Left);
+    f.button.Margin({240,0,0,0});repeater.Children().Append(f.button);
+    tray.Width(24);tray.Height(40);tray.HorizontalAlignment(HorizontalAlignment::Right);
+    f.root.Children().Append(tray);
+    f.layoutAt(400);
+    watcher::GapSensor sensor;watcher::GapOverlay overlay;display::Screen screen;
+    auto now=layout::GapClock::now();
+    auto step=[&] {
+        sensor.observe(f.weather,f.button,f.root,f.panel);
+        auto region=overlay.sample(sensor,f.weather,f.button,f.panel,now);
+        now+=std::chrono::milliseconds(250);return region;
+    };
+    for (int i=0;i<3;++i) if (step() || overlay.element()) return 130;
+    step();f.layoutAt(400);auto region=step();
+    if (!region || sensor.gapSide()!=layout::GapSide::leftOfWeather ||
+        sensor.edgeElement()!=app2 || std::abs(sensor.measuredGap()-112)>0.5 ||
+        std::abs(region->area.x-130)>0.5 || std::abs(region->area.width-104)>0.5) {
+        std::wcerr<<L"Left gap "<<overlay.status()<<L" gap="<<sensor.measuredGap()
+            <<L" edge="<<(sensor.edgeElement()?sensor.edgeElement().Name().c_str():L"none")
+            <<L" x="<<(region?region->area.x:-1)<<L" width="<<(region?region->area.width:-1)<<L"\n";
+        return 131;
+    }
+    if (watcher::originalRegion(sensor,f.weather,f.button,f.panel)) return 132;
+    weather_ipc::Display value{weather_ipc::Mode::normal,L"CPU 25% Memory 8.2GB",L"正常"};
+    screen.draw(*region,f.weather,value,0);f.layoutAt(400);
+    if (!screen.draw(*region,f.weather,value,0)) {dumpScreen(screen,*region);return 133;}
+    auto t=watcher::bounds(screen.element(),region->host);
+    if (std::abs(t.x-130)>0.5) return 134;
+    value={weather_ipc::Mode::mosaic,L"你好 Windows 123456789",L""};
+    screen.draw(*region,f.weather,value,0);f.layoutAt(400);
+    if (!screen.draw(*region,f.weather,value,0)) return 135;
+    auto image=watcher::bounds(screen.element(),region->host);
+    if (!layout::fits(image,region->area) || image.x+image.width>234.5) return 136;
+    // Newly added icon immediately invalidates the current gap.
+    Grid app3;app3.Name(L"TaskListLabeledButton");app3.Width(40);app3.Height(40);
+    app3.HorizontalAlignment(HorizontalAlignment::Left);app3.Margin({128,0,0,0});
+    repeater.Children().Append(app3);f.layoutAt(400);
+    if (step() || overlay.element() || sensor.edgeElement()!=app3) return 137;
+    for (int i=0;i<3;++i) step();f.layoutAt(400);region=step();
+    if (!region || std::abs(region->area.x-170)>0.5 || std::abs(region->area.width-64)>0.5) return 138;
+    app3.Visibility(Visibility::Collapsed);f.layoutAt(400);
+    if (step() || overlay.element() || sensor.edgeElement()!=app2) return 139;
+    // Overlap must hide, not select an earlier icon or use the tray side.
+    app2.Width(160);f.layoutAt(400);
+    if (step() || sensor.measurement() || watcher::originalRegion(sensor,f.weather,f.button,f.panel)) return 140;
+    app2.Width(40);f.layoutAt(400);
+    // Switch back to center alignment without restarting the watcher.
+    f.button.Margin({0,0,0,0});f.button.Width(216);
+    f.start.HorizontalAlignment(HorizontalAlignment::Right);
+    app1.Visibility(Visibility::Collapsed);app2.Visibility(Visibility::Collapsed);
+    f.layoutAt(400);
+    if (step() || sensor.gapSide()!=layout::GapSide::rightOfWeather || sensor.edgeElement()!=f.start) return 141;
+    for (int i=0;i<3;++i) step();f.layoutAt(400);region=step();
+    if (!region || std::abs(region->area.x-142)>0.5 || std::abs(region->area.width-208)>0.5) return 142;
+    screen.remove();overlay.reset();
+    if (f.button.Width()!=216 || f.panel.Width()!=136 || f.root.Children().Size()!=2 ||
+        repeater.Children().Size()!=5 || tray.Width()!=24) return 143;
+    return 0;
+}
 int testReadOnlyWatcher() {
     Fixture f;
     watcher::GapSensor sensor;
@@ -461,7 +536,7 @@ int main(int argc,char** argv) {
     try {
         auto manager=Hosting::WindowsXamlManager::InitializeForCurrentThread();
         const std::string_view scenario=argc==2?argv[1]:"collection";
-        const int result=scenario=="gap-overlay"?testGapOverlay():scenario=="native-rich"?testNativeRich():scenario=="discovery"?testDiscovery():scenario=="raster"?testRaster():scenario=="peer-fallback"?testPeerFallback():scenario=="read-only"?testReadOnlyWatcher():scenario=="native-baseline"?testNativeBaseline():exercise(scenario);
+        const int result=scenario=="left-task-gap"?testLeftTaskGap():scenario=="gap-overlay"?testGapOverlay():scenario=="native-rich"?testNativeRich():scenario=="discovery"?testDiscovery():scenario=="raster"?testRaster():scenario=="peer-fallback"?testPeerFallback():scenario=="read-only"?testReadOnlyWatcher():scenario=="native-baseline"?testNativeBaseline():exercise(scenario);
         if (result) std::cerr<<"Weather display assertion "<<result<<" failed\n";
         manager.Close(); return result;
     } catch (winrt::hresult_error const& e) {

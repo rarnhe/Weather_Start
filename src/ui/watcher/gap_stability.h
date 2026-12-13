@@ -10,6 +10,7 @@ struct GapReading {
     Box weather,start;
     double panelX,panelY,panelHeight,proposedWidth,gap;
     unsigned revision;
+    GapSide side=GapSide::rightOfWeather;
     bool valid() const {
         return validSize(weather.width,weather.height) && validSize(start.width,start.height) &&
             positive(panelHeight) && positive(proposedWidth) && positive(gap) &&
@@ -20,7 +21,7 @@ struct GapReading {
     bool matches(GapReading const& b,double tolerance=0.5) const {
         auto close=[&](double a,double c){return std::abs(a-c)<=tolerance;};
         auto box=[&](Box a,Box c){return close(a.x,c.x)&&close(a.y,c.y)&&close(a.width,c.width)&&close(a.height,c.height);};
-        return revision==b.revision && box(weather,b.weather) && box(start,b.start) &&
+        return side==b.side && revision==b.revision && box(weather,b.weather) && box(start,b.start) &&
             close(panelX,b.panelX) && close(panelY,b.panelY) && close(panelHeight,b.panelHeight) &&
             close(proposedWidth,b.proposedWidth) && close(gap,b.gap);
     }

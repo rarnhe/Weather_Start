@@ -14,6 +14,7 @@ inline bool inside(double x,double y,double w,double h,double outerW,double oute
         x>=-epsilon&&y>=-epsilon&&x+w<=outerW+epsilon&&y+h<=outerH+epsilon;
 }
 struct Box { double x, y, width, height; };
+enum class GapSide { rightOfWeather, leftOfWeather };
 inline bool fits(Box item, Box outer) {
     return inside(item.x-outer.x,item.y-outer.y,item.width,item.height,outer.width,outer.height);
 }
@@ -55,6 +56,11 @@ inline std::optional<Box> clearGap(Box weather,Box start,Box band,Box host) {
     const double bottom=(std::min)(band.y+band.height,host.y+host.height);
     if (!validSize(right-left,bottom-top)) return {};
     return Box{left,top,right-left,bottom-top};
+}
+// Left alignment uses the outer weather button's left edge, not its
+// inset content, so the overlay never covers the weather hit area.
+inline std::optional<Box> leftTaskGap(Box weatherButton,Box lastIcon,Box host) {
+    return clearGap(lastIcon,weatherButton,weatherButton,host);
 }
 inline std::optional<Box> intersect(Box a,Box b) {
     const double x=(std::max)(a.x,b.x), y=(std::max)(a.y,b.y);

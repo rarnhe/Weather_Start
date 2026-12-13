@@ -4,20 +4,6 @@
 namespace watcher {
 // Parent APIs can be incomplete during XAML Islands/template initialization.
 // Bounded logical + visual traversal is a fallback, not a name-only match.
-inline bool containsNode(DependencyObject const& tree,DependencyObject const& target,
-                         unsigned& budget,unsigned depth=0) {
-    if (!tree || !target || !budget || depth>80) return false;
-    --budget;
-    if (tree==target) return true;
-    bool found=false;
-    children(tree,[&](auto const& c){if (!found && budget) found=containsNode(c,target,budget,depth+1);});
-    return found;
-}
-inline bool containsNode(DependencyObject const& tree,DependencyObject const& target) {
-    if (ancestor(target,tree)) return true;
-    unsigned budget=4096;
-    return containsNode(tree,target,budget);
-}
 inline Grid commonGrid(FrameworkElement const& button,FrameworkElement const& start,DependencyObject const& root) {
     if (!button || !start || !root) return nullptr;
     // Choose the nearest shared Grid above the weather button, not its
@@ -31,13 +17,16 @@ inline Grid commonGrid(FrameworkElement const& button,FrameworkElement const& st
 }
 inline constexpr wchar_t gapOverlayName[]=L"WeatherStartGapOverlay";
 inline std::optional<Region> sharedGap(Panel const& host,Grid const& weather,
-                                       FrameworkElement const& start,FrameworkElement const& button) {
+                                       FrameworkElement const& start,FrameworkElement const& button,
+                                       layout::GapSide side=layout::GapSide::rightOfWeather) {
     const auto w=bounds(weather,host),s=bounds(start,host),b=bounds(button,host);
-    if (!layout::panelPlan(w,s,b)) return {};
-    auto area=layout::clearGap(w,s,b,{0,0,host.ActualWidth(),host.ActualHeight()});
+    const layout::Box viewport{0,0,host.ActualWidth(),host.ActualHeight()};
+    const bool leftAligned=side==layout::GapSide::leftOfWeather;
+    if (!leftAligned && !layout::panelPlan(w,s,b)) return {};
+    auto area=leftAligned?layout::leftTaskGap(b,s,viewport):layout::clearGap(w,s,b,viewport);
     if (!area) return {};
-    const double left=(std::max)(area->x,w.x+w.width+layout::preferredPeerGap);
-    const double right=(std::min)(area->x+area->width,s.x-layout::startClearance);
+    const double left=(std::max)(area->x,leftAligned?s.x+s.width+layout::startClearance:w.x+w.width+layout::preferredPeerGap);
+    const double right=(std::min)(area->x+area->width,leftAligned?b.x-layout::preferredPeerGap:s.x-layout::startClearance);
     area->x=left;area->width=right-left;
     if (!layout::validSize(area->width,area->height)) return {};
     return finishRegion(host,area);
@@ -88,17 +77,17 @@ public:
                                  Panel const& panel,layout::GapClock::time_point now) {
         auto const& reading=sensor.measurement();
         if (!stability.observe(reading,now)) {
-            detach();reason=reading?L"measuring stable gap":L"StartButton gap unavailable";return {};
+            detach();reason=reading?L"measuring stable gap":L"taskbar gap unavailable";return {};
         }
-        auto edge=sensor.startElement();
+        auto edge=sensor.edgeElement();
         auto host=commonGrid(button,edge,sensor.rootElement());
         if (!host || host==panel || !visible(host)) {
             detach();reason=L"shared taskbar Grid unavailable";return {};
         }
         // Preflight before inserting a child: a narrow/fully clipped gap must
         // not trigger repeated attach/remove cycles on every 50ms frame.
-        auto original=sensor.sample(weather,button,nullptr,panel);
-        auto candidate=sharedGap(host,weather,edge,button);
+        auto original=sensor.gapSide()==layout::GapSide::rightOfWeather?sensor.sample(weather,button,nullptr,panel):std::optional<Region>{};
+        auto candidate=sharedGap(host,weather,edge,button,sensor.gapSide());
         if (!candidate || (original && candidate->area.width<=original->area.width+0.5)) {
             detach();reason=L"no additional shared Grid space";return {};
         }
@@ -108,7 +97,7 @@ public:
         if (!layout::validSize(canvas.ActualWidth(),canvas.ActualHeight())) {
             reason=L"awaiting shared Grid overlay layout";return {};
         }
-        auto region=sharedGap(canvas,weather,edge,button);
+        auto region=sharedGap(canvas,weather,edge,button,sensor.gapSide());
         if (!region) {canvas.Opacity(0);reason=L"shared Grid gap clipped";return {};}
         if (original && region->area.width<=original->area.width+0.5) {
             canvas.Opacity(0);reason=L"no additional arranged overlay space";return {};
@@ -121,6 +110,9 @@ public:
 };
 inline std::optional<Region> originalRegion(GapSensor& sensor,Grid const& weather,
                                             FrameworkElement const& button,Panel const& panel) {
+    // Never fall back to the weather's right side in left alignment:
+    // that side may contain the notification area.
+    if (sensor.gapSide()==layout::GapSide::leftOfWeather) return {};
     auto original=sensor.sample(weather,button,nullptr,panel);
     auto const& reading=sensor.measurement();
     if (!original || !reading) return original;
