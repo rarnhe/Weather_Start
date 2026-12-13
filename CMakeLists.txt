@@ -105,7 +105,7 @@ endif()
 if(BUILD_TESTING)
   find_program(WEATHER_POWERSHELL NAMES pwsh powershell REQUIRED)
   add_test(NAME generated_sources_current COMMAND "${WEATHER_POWERSHELL}" -NoProfile -File "${CMAKE_SOURCE_DIR}/scripts/create_main.ps1" -Check)
-  add_test(NAME security_report_self_test COMMAND "${WEATHER_POWERSHELL}" -NoProfile -File "${CMAKE_SOURCE_DIR}/scripts/WeatherSecurityReport.ps1" -SelfTest)
+  add_test(NAME security_report_self_test COMMAND "${WEATHER_POWERSHELL}" -NoProfile -File "${CMAKE_SOURCE_DIR}/scripts/WeatherSecurityReport.ps1" -BinaryDirectory "${CMAKE_SOURCE_DIR}/out/build/build_mingw" -OutputPath "${CMAKE_CURRENT_BINARY_DIR}/WeatherSecurity.log" -SelfTest)
 endif()
 
 # Published artifacts (CI uses MinGW-w64 GCC).
