@@ -44,7 +44,7 @@ public:
         return count>=4;
     }
 };
-inline constexpr double startClearance=2.0;
+inline constexpr double startClearance=0.0;
 inline double expansionWidth(GapReading const& r) {
     return std::floor(r.proposedWidth-startClearance);
 }

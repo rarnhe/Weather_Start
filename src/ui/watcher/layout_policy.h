@@ -19,13 +19,12 @@ inline bool fits(Box item, Box outer) {
     return inside(item.x-outer.x,item.y-outer.y,item.width,item.height,outer.width,outer.height);
 }
 inline constexpr double minimumPeerGap=2.0;
-inline constexpr double preferredPeerGap=6.0;
 inline std::optional<Box> besideWeather(Box button, Box weather, double width, double height) {
     if (!fits(weather,button)) return {};
     const double right=weather.x+weather.width;
     const double spare=button.x+button.width-right-width;
     if (!std::isfinite(spare) || spare<minimumPeerGap) return {};
-    const double gap=(std::min)(spare,preferredPeerGap);
+    const double gap=(std::min)(spare,6.0);
     Box desired{right+gap,button.y+(button.height-height)/2,width,height};
     if (!fits(desired,button)) return {};
     return desired;
@@ -33,7 +32,7 @@ inline std::optional<Box> besideWeather(Box button, Box weather, double width, d
 // Rich modes reserve the preferred gap before measuring/clipping content.
 inline std::optional<Box> richPeerRegion(Box button,Box weather) {
     if (!fits(weather,button)) return {};
-    const double left=weather.x+weather.width+preferredPeerGap;
+    const double left=weather.x+weather.width+6.0;
     const double right=button.x+button.width;
     if (!validSize(right-left,button.height)) return {};
     return Box{left,button.y,right-left,button.height};

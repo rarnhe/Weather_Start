@@ -13,7 +13,7 @@ int main(int argc, char** argv) {
         GapStability gate;
         auto now=GapClock::now();
         GapReading r{{10,4,136,40},{515.5,4,48,40},0,0,48,515.5,369.5,1};
-        if (gate.observe(r,now) || gate.samples()!=1 || expansionWidth(r)!=513) return 40;
+        if (gate.observe(r,now) || gate.samples()!=1 || expansionWidth(r)!=515) return 40;
         for (int i=1;i<=4;++i) if (gate.observe(r,now+std::chrono::milliseconds(i*50))) return 41;
         auto moving=r;moving.start.x+=20;moving.proposedWidth+=20;moving.gap+=20;
         if (gate.observe(moving,now+std::chrono::milliseconds(225)) || gate.samples()!=1) return 42;
