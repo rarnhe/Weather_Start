@@ -97,6 +97,10 @@ int testDiscovery() {
     return 0;
 }
 int testRaster() {
+    auto sample=mosaic::geometry({1,0,512},4,2);
+    if (sample.Children().Size()!=2) return 146;
+    auto last=sample.Children().GetAt(1).as<Media::RectangleGeometry>().Rect();
+    if (last.X!=2 || last.Y!=18 || last.Width!=1 || last.Height!=1) return 147;
     auto a=mosaic::encode(L"A"),b=mosaic::encode(L"你好");
     auto lit=[](auto const& cols){return std::any_of(cols.begin(),cols.end(),[](auto c){return c!=0;});};
     if (a.empty() || b.empty() || !lit(a) || !lit(b) || !mosaic::encode(L"").empty()) return 40;
@@ -122,7 +126,7 @@ int testPeerFallback() {
     if (std::abs(placed.x-region->area.x)>0.5 || placed.x<before.x+before.width) return 52;
     value={weather_ipc::Mode::mosaic,L"你好 Windows",L""};
     screen.draw(*region,f.weather,value,0); f.layoutAt(320);
-    if (!screen.draw(*region,f.weather,value,0) || !screen.element().try_as<Image>()) return 53;
+    if (!screen.draw(*region,f.weather,value,0) || !screen.element().try_as<Canvas>()) return 53;
     f.button.Height(40); f.layoutAt(320);
     region=sensor.sample(f.weather,f.button,f.root,f.panel);
     if (!region) return 54;
@@ -195,7 +199,7 @@ int testNativeRich() {
     value={weather_ipc::Mode::mosaic,L"你好 Windows",L""};
     screen.draw(*region,f.weather,value,0); f.layoutAt(320);
     if (!screen.draw(*region,f.weather,value,0) || f.panel.Children().Size()!=2) return 97;
-    auto image=screen.element().try_as<Image>();
+    auto image=screen.element().try_as<Canvas>();
     if (!image || image.Opacity()!=1 || !layout::fits(watcher::bounds(image,f.panel),region->area) ||
         std::abs(watcher::bounds(image,f.panel).x-region->area.x)>0.5) return 98;
     // Clear every mode without leaving invisible native peers or a marker.
@@ -256,7 +260,7 @@ int testGapOverlay() {
     value={weather_ipc::Mode::mosaic,L"你好 Windows 123456789",L""};
     screen.draw(*region,f.weather,value,0);f.layoutAt(320);
     if (!screen.draw(*region,f.weather,value,0)) {dumpScreen(screen,*region);return 115;}
-    auto image=screen.element().as<Image>();
+    auto image=screen.element().as<Canvas>();
     auto ib=watcher::bounds(image,region->host);
     if (std::abs(ib.x-216)>0.5 || ib.x+ib.width>272.5 || image.Opacity()!=1) return 116;
     // A moving StartButton invalidates the overlay immediately.
@@ -504,18 +508,18 @@ int exercise(std::string_view scenario) {
         screen.draw(*region,f.weather,value,0); f.layoutAt(320);
         if (!screen.draw(*region,f.weather,value,0)) return 17;
         if (screen.elements().size()!=1 || f.panel.Children().Size()!=2) return 18;
-        auto image=screen.element().as<Image>();
-        auto bitmap=image.Source().as<Media::Imaging::WriteableBitmap>();
-        if (bitmap.PixelHeight()!=40 || bitmap.PixelWidth()<=0) return 19;
-        auto buffer=bitmap.PixelBuffer();
-        winrt::com_ptr<mosaic::BufferAccess> access;
-        winrt::check_hresult(reinterpret_cast<IUnknown*>(winrt::get_abi(buffer))->QueryInterface(mosaic::bufferAccessId,access.put_void()));
-        uint8_t* bytes=nullptr;
-        winrt::check_hresult(access->Buffer(&bytes));
-        const size_t length=bitmap.PixelWidth()*bitmap.PixelHeight()*4;
-        std::vector<uint8_t> initial(bytes,bytes+length);
-        if (std::none_of(initial.begin(),initial.end(),[](auto v){return v==255;})) return 20;
-        if (!screen.draw(*region,f.weather,value,0.1) || std::equal(initial.begin(),initial.end(),bytes)) return 21;
+        auto image=screen.element().as<Canvas>();
+        if (image.Height()!=40 || image.Width()<=0 || image.Children().Size()!=2) return 19;
+        auto front=image.Children().GetAt(0).as<Shapes::Path>();
+        auto copy=image.Children().GetAt(1).as<Shapes::Path>();
+        auto dots=front.Data().as<Media::GeometryGroup>();
+        if (!dots.Children().Size() || copy.Data()!=front.Data() || !front.Fill() ||
+            front.IsHitTestVisible() || copy.IsHitTestVisible()) return 20;
+        auto rect=dots.Children().GetAt(0).as<Media::RectangleGeometry>().Rect();
+        if (rect.Width!=2 || rect.Height!=2) return 145;
+        if (!screen.draw(*region,f.weather,value,0.1) || front.Data()!=dots ||
+            std::abs(front.RenderTransform().as<Media::TranslateTransform>().X()+2)>0.01 ||
+            std::abs(copy.RenderTransform().as<Media::TranslateTransform>().X()-front.Width()+2)>0.01) return 21;
         f.button.Width(136); f.layoutAt(184);
         if (sensor.sample(f.weather,f.button,f.root,f.panel)) return 22;
         if (f.panel.Width()!=136) return 61;

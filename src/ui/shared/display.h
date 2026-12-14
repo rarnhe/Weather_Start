@@ -52,7 +52,7 @@ public:
         } else if (mosaicView) {
             if (changed) mosaicView->configure(value.title);
             shown=mosaicView->draw(region,changed?0:dt);
-            reason=shown?L"mosaic native Image peer placed":L"mosaic native Image awaiting layout or space";
+            reason=shown?L"mosaic vector Path peer placed":L"mosaic vector Path awaiting layout or space";
         }
         content=value;
         if (!shown) hide();

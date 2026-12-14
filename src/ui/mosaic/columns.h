@@ -22,6 +22,7 @@ class Ring {
     double elapsed=0;
 public:
     void set(Columns value) { data=std::move(value); head=0; elapsed=0; }
+    Columns const& columns() const { return data; }
     size_t size() const { return data.size(); }
     size_t offset() const { return head; }
     bool advance(size_t viewport,double seconds) {

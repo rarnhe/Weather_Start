@@ -1,67 +1,79 @@
 #pragma once
 #include "raster.h"
 #include "../shared/peer_set.h"
-#include <winrt/Windows.UI.Xaml.Media.Imaging.h>
-#include <winrt/Windows.Storage.Streams.h>
-#include <cstring>
+#include <winrt/Windows.UI.Xaml.Shapes.h>
 
 namespace mosaic {
 using namespace winrt::Windows::UI::Xaml;
 using namespace winrt::Windows::UI::Xaml::Controls;
-// Windows Runtime IBufferByteAccess ABI, explicit IID for both MSVC and GCC.
-struct BufferAccess : IUnknown { virtual HRESULT STDMETHODCALLTYPE Buffer(uint8_t** value)=0; };
-inline constexpr GUID bufferAccessId={0x905a0fef,0xbc53,0x11df,{0x8c,0x49,0x00,0x1e,0x4f,0xc6,0x86,0xda}};
+
+// Store geometry in DIPs. Each lit bit still describes a 2x2 physical pixel dot.
+inline Media::GeometryGroup geometry(Columns const& data,unsigned pitch,double scale) {
+    Media::GeometryGroup group;
+    const auto children=group.Children();
+    const float side=static_cast<float>(dot/scale);
+    for (size_t x=0;x<data.size();++x) {
+        for (unsigned y=0;y<rows;++y) {
+            if (!(data[x]&(1u<<y))) continue;
+            Media::RectangleGeometry rect;
+            rect.Rect({static_cast<float>(x*dot/scale),static_cast<float>(y*pitch/scale),side,side});
+            children.Append(rect);
+        }
+    }
+    return group;
+}
+
 class Renderer {
-    Image image;
-    Media::Imaging::WriteableBitmap bitmap{nullptr};
+    Canvas viewport;
+    Shapes::Path first,second;
     Ring ring;
-    size_t columns=0;
+    double cachedScale=0;
     unsigned pitch=0;
-    bool dirty=true;
 public:
     explicit Renderer(native_peer::PeerSet& peers) {
-        image.Stretch(Media::Stretch::Fill);
-        peers.append(image);
+        peers.append(viewport);
+        Media::SolidColorBrush white(winrt::Windows::UI::Color{255,255,255,255});
+        for (auto const& path:{first,second}) {
+            path.Stretch(Media::Stretch::None);
+            path.Fill(white);
+            path.IsHitTestVisible(false);
+            path.RenderTransform(Media::TranslateTransform{});
+            viewport.Children().Append(path);
+        }
     }
-    void configure(std::wstring_view text) { ring.set(encode(text)); dirty=true; }
+    void configure(std::wstring_view text) {
+        ring.set(encode(text));
+        cachedScale=0;
+    }
     bool draw(watcher::Region const& region,double dt) {
         const auto width=region.area.width,height=region.area.height,scale=region.scale;
         const double pixels=height*scale;
-        if (pixels<rows*dot || width*scale<dot) return false;
+        if (pixels<rows*dot || width*scale<dot || !ring.size()) return false;
         const unsigned nextPitch=pixels>=48?4:pixels>=30?3:2;
-        const unsigned pixelHeight=rows*nextPitch;
         const auto count=static_cast<size_t>((std::min)(4096.0,std::floor(width*scale/dot)));
         if (!count) return false;
-        if (count!=columns || pitch!=nextPitch || !bitmap) {
-            columns=count; pitch=nextPitch;
-            bitmap=Media::Imaging::WriteableBitmap(static_cast<int>(columns*dot),pixelHeight);
-            image.Source(bitmap); dirty=true;
+        const double period=ring.size()*dot/scale;
+        const double w=count*dot/scale,h=rows*nextPitch/scale;
+        if (pitch!=nextPitch || cachedScale!=scale) {
+            auto shape=geometry(ring.columns(),nextPitch,scale);
+            for (auto const& path:{first,second}) {
+                path.Width(period);
+                path.Height(h);
+                path.Data(shape);
+            }
+            pitch=nextPitch;
+            cachedScale=scale;
         }
-        const double w=columns*dot/scale,h=pixelHeight/scale;
-        if (image.Width()!=w) image.Width(w);
-        if (image.Height()!=h) image.Height(h);
-        const double y=std::floor((height*scale-pixelHeight)/2)/scale;
-        const bool placed=native_peer::placeClipped(image,region,region.area.x,region.area.y+y,w,h);
-        if (!placed) dt=0;
-        const bool changed=ring.advance(columns,dt);
-        if (!dirty && !changed) return placed;
-        auto buffer=bitmap.PixelBuffer();
-        winrt::com_ptr<BufferAccess> access;
-        winrt::check_hresult(reinterpret_cast<IUnknown*>(winrt::get_abi(buffer))->QueryInterface(bufferAccessId,access.put_void()));
-        uint8_t* bytes=nullptr;
-        winrt::check_hresult(access->Buffer(&bytes));
-        const size_t stride=columns*dot;
-        const size_t length=stride*pixelHeight*4;
-        if (!bytes || buffer.Capacity()<length) throw winrt::hresult_error(E_UNEXPECTED);
-        std::memset(bytes,0,length);
-        for (size_t x=0;x<columns;++x) {
-            const auto bits=ring.at(x,columns);
-            for (unsigned y=0;y<rows;++y) if (bits&(1u<<y))
-                for (unsigned dy=0;dy<dot;++dy)
-                    std::memset(bytes+((y*pitch+dy)*stride+x*dot)*4,255,dot*4);
-        }
-        bitmap.Invalidate(); dirty=false;
-        return placed;
+        if (viewport.Width()!=w) viewport.Width(w);
+        if (viewport.Height()!=h) viewport.Height(h);
+        const double y=std::floor((pixels-rows*pitch)/2)/scale;
+        if (!native_peer::placeClipped(viewport,region,region.area.x,region.area.y+y,w,h)) return false;
+        ring.advance(count,dt);
+        const double offset=ring.offset()*dot/scale;
+        first.RenderTransform().as<Media::TranslateTransform>().X(-offset);
+        second.RenderTransform().as<Media::TranslateTransform>().X(period-offset);
+        second.Opacity(ring.size()>count?1:0);
+        return true;
     }
 };
 }
