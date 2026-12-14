@@ -86,7 +86,7 @@ P2：非空 Normal/Mosaic 才启用共享 Grid 显示层。以同一 XAML 根坐
 
 普通模式从天气卡片可见 TextBlock 分别采样上、下行的字体、字号、字重、颜色，缺失时按主题使用主/次文字回退。每行独立测量，超宽才以 24 DIP/s 循环滚动，短文字静止。WST2 Normal 仅一个非空字段时，空行不占高度，非空行垂直居中并沿用对应主/副标题字体和颜色；两个非空字段保持双行。所有空白状态移除自己的显示控件，不影响接收端或 Watcher。非空 WST1 单行仍使用 P0 原生 TextBlock，不启用跑马灯。
 
-点阵模式使用 GDI 一次性栅格化每个 Unicode 字符，列优先 uint16_t 的低 10 位表示 10 行。2×2 物理像素白点，行距 2px（40px 点阵区域，48px 时上下各 4px）；横向 2px 空列形成点间距，字符间额外增加一列（2px）。每 100ms 前进一列，循环索引而非移动数组，能完整容纳则不滚动。两份 XAML Path 共用一份 GeometryGroup，在固定 Canvas 内裁剪。仅文字、点距或 DPI 改变时重建轮廓。高 DPI 下按 RasterizationScale 换算，固定物理像素尺寸。低于 48 物理像素时压缩行距至 1px 或 0px，保留 2×2 白点和 10 行；不足 20px 隐藏。GDI 字体链接支持常见中英文，复杂文字塑形、彩色 emoji 不保证。
+点阵模式使用 GDI 一次性栅格化每个 Unicode 字符，列优先 uint16_t 的低 10 位表示 10 行。2×2 物理像素白点，行距 2px（40px 点阵区域，48px 时上下各 4px）；横向 2px 空列形成点间距，字符间额外增加一列（2px）。每 100ms 前进一列，循环索引而非移动数组，能完整容纳则不滚动。两份 XAML Path 各自缓存 GeometryGroup，在固定 Canvas 内裁剪。仅文字、点距或 DPI 改变时重建轮廓。高 DPI 下按 RasterizationScale 换算，固定物理像素尺寸。低于 48 物理像素时压缩行距至 1px 或 0px，保留 2×2 白点和 10 行；不足 20px 隐藏。GDI 字体链接支持常见中英文，复杂文字塑形、彩色 emoji 不保证。
 
 新协议 WST2（dwData=0x57535432）：UTF-16 模式码 1=normal、2=mosaic，随后 Title、NUL、Message、NUL；每字段最多 512 UTF-16 单元，mosaic 的 Message 必须为空。C++ 调用 weather_ipc::sendDisplay({weather_ipc::Mode::normal,L"Title",L"Message"})。WST1/WST2 线协议不变，空内容清空显示（不再恢复问候语）。接收成功不等于视觉显示成功。
 

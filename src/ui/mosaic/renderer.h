@@ -55,11 +55,10 @@ public:
         const double period=ring.size()*dot/scale;
         const double w=count*dot/scale,h=rows*nextPitch/scale;
         if (pitch!=nextPitch || cachedScale!=scale) {
-            auto shape=geometry(ring.columns(),nextPitch,scale);
             for (auto const& path:{first,second}) {
                 path.Width(period);
                 path.Height(h);
-                path.Data(shape);
+                path.Data(geometry(ring.columns(),nextPitch,scale));
             }
             pitch=nextPitch;
             cachedScale=scale;

@@ -513,7 +513,7 @@ int exercise(std::string_view scenario) {
         auto front=image.Children().GetAt(0).as<Shapes::Path>();
         auto copy=image.Children().GetAt(1).as<Shapes::Path>();
         auto dots=front.Data().as<Media::GeometryGroup>();
-        if (!dots.Children().Size() || copy.Data()!=front.Data() || !front.Fill() ||
+        if (!dots.Children().Size() || copy.Data()==front.Data() || copy.Data().as<Media::GeometryGroup>().Children().Size()!=dots.Children().Size() || !front.Fill() ||
             front.IsHitTestVisible() || copy.IsHitTestVisible()) return 20;
         auto rect=dots.Children().GetAt(0).as<Media::RectangleGeometry>().Rect();
         if (rect.Width!=2 || rect.Height!=2) return 145;
