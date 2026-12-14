@@ -1,5 +1,5 @@
-#include "../src/ui/display.h"
-#include "../src/ui/native_peer.h"
+#include "../src/ui/shared/display.h"
+#include "../src/ui/shared/native_peer.h"
 #include "../src/ui/watcher/discovery.h"
 #include "../src/ui/watcher/gap_overlay.h"
 #include <winrt/Windows.UI.Xaml.Hosting.h>

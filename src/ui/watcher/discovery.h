@@ -1,5 +1,5 @@
 #pragma once
-#include "../identity.h"
+#include "../shared/identity.h"
 #include "gap_sensor.h"
 #include <array>
 #include <vector>

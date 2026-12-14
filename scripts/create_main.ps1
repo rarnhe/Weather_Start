@@ -49,15 +49,15 @@ function Compare-Or-Write([string]$Name, [string]$Value) {
 
 # The generated header has an explicit, deterministic module order.
 $headers = @(
-    'ui/identity.h',
+    'ui/shared/identity.h',
     'interface/text.h',
     'launcher/arguments.h',
     'diagnostics/diagnostics.h',
     'diagnostics/async_log.h',
     'ui/watcher/layout_policy.h',
     'ui/watcher/weather_state.h',
-    'ui/display.h',
-    'ui/native_peer.h',
+    'ui/shared/display.h',
+    'ui/shared/native_peer.h',
     'ui/watcher/discovery.h',
     'ui/watcher/gap_overlay.h',
     'unload/cleanup_request.h',
@@ -66,7 +66,7 @@ $headers = @(
 $headerBody = [string]::Join($lf, @($headers | ForEach-Object { Expand-File (Join-Path $sourceRoot $_) $true }))
 $header = "#pragma once" + $lf + "// GENERATED from src by scripts/create_main.bat; do not edit manually." + $lf + $headerBody
 $launcher = Expand-File (Join-Path $sourceRoot 'launcher/launcher.cpp') $false
-$xaml = Expand-File (Join-Path $sourceRoot 'ui/weather_xaml.cpp') $false
+$xaml = Expand-File (Join-Path $sourceRoot 'ui/xaml/weather_xaml.cpp') $false
 $unload = Expand-File (Join-Path $sourceRoot 'unload/unload_xaml.cpp') $false
 $cpp = '#include "main.h"' + $lf +
     '// GENERATED from src by scripts/create_main.bat; do not edit manually.' + $lf +

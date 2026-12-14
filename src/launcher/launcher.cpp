@@ -1,5 +1,5 @@
 #include "../diagnostics/diagnostics.h"
-#include "../ui/identity.h"
+#include "../ui/shared/identity.h"
 #include "arguments.h"
 #include <filesystem>
 #include <iostream>

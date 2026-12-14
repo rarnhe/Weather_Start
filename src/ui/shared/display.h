@@ -1,7 +1,7 @@
 #pragma once
 #include "peer_set.h"
-#include "normal/renderer.h"
-#include "mosaic/renderer.h"
+#include "../normal/renderer.h"
+#include "../mosaic/renderer.h"
 #include <memory>
 
 namespace display {

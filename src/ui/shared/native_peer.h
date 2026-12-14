@@ -1,7 +1,7 @@
 #pragma once
 #include "identity.h"
-#include "../interface/text.h"
-#include "watcher/gap_sensor.h"
+#include "../../interface/text.h"
+#include "../watcher/gap_sensor.h"
 
 // Baseline placement from main; independent of StartButton discovery.
 namespace native_peer {

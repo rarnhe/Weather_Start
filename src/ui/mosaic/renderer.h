@@ -1,6 +1,6 @@
 #pragma once
 #include "raster.h"
-#include "../peer_set.h"
+#include "../shared/peer_set.h"
 #include <winrt/Windows.UI.Xaml.Media.Imaging.h>
 #include <winrt/Windows.Storage.Streams.h>
 #include <cstring>
