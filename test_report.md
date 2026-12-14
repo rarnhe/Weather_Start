@@ -9,6 +9,6 @@ MinGW GCC root build and CTest: success
 MinGW GCC modular build and CTest: success
 Security diagnostic self-test: success
 Build artifact integrity: success
-Source: d394cad1b954e4061e7c6f26f81a890eb0fafc3e
-Run: https://github.com/rarnhe/Weather_Start/actions/runs/49264836542
+Source: 818102c32c2f6cfff7e7836c67688956e0910e90
+Run: https://github.com/rarnhe/Weather_Start/actions/runs/49266177696
 Live Explorer visual test: not performed
