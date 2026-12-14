@@ -1,4 +1,5 @@
 #include "../src/ui/shared/display.h"
+#include "../src/ui/mosaic/raster.h"
 #include "../src/ui/shared/native_peer.h"
 #include "../src/ui/watcher/discovery.h"
 #include "../src/ui/watcher/gap_overlay.h"
@@ -103,14 +104,22 @@ int testDiscovery() {
     return 0;
 }
 int testRaster() {
-    auto sample=mosaic::geometry({1,0,512},4,2);
+    auto sample=mosaic::geometry({1,0,512},10,20,2);
     if (sample.Children().Size()!=2) return 146;
     auto last=sample.Children().GetAt(1).as<Media::RectangleGeometry>().Rect();
-    if (last.X!=2 || last.Y!=18 || last.Width!=1 || last.Height!=1) return 147;
+    if (last.X!=2 || std::abs(last.Y+last.Height-20)>0.01 || std::abs(last.Width-0.85)>0.01 || last.Height!=last.Width) return 147;
     auto a=mosaic::encode(L"A"),b=mosaic::encode(L"你好");
     auto lit=[](auto const& cols){return std::any_of(cols.begin(),cols.end(),[](auto c){return c!=0;});};
     if (a.empty() || b.empty() || !lit(a) || !lit(b) || !mosaic::encode(L"").empty()) return 40;
     for (auto c:b) if (c&~mosaic::mask) return 41;
+    auto complex=mosaic::encodeAlpha(L"繁體鬱龍",22);
+    if (!lit(complex) || complex.size()!=92 || !lit(mosaic::encodeAlpha(L"A",22)) ||
+        !mosaic::encodeAlpha(L"",22).empty() || lit(mosaic::encodeAlpha(L" ",22))) return 148;
+    for (auto c:complex) if (c>>22) return 149;
+    auto repeated=mosaic::encodeAlpha(L"龍龍",22);
+    if (!std::equal(repeated.begin(),repeated.begin()+22,repeated.begin()+23)) return 150;
+    auto stroke=mosaic::encodeAlpha(L"一",22);
+    if (!lit(stroke) || std::any_of(stroke.begin(),stroke.end(),[](auto col){return col==0x3fffffu;})) return 151;
     return 0;
 }
 int testPeerFallback() {
@@ -268,7 +277,7 @@ int testGapOverlay() {
     if (!screen.draw(*region,f.weather,value,0)) {dumpScreen(screen,*region);return 115;}
     auto image=screen.element().as<Canvas>();
     auto ib=watcher::bounds(image,region->host);
-    if (std::abs(ib.x-216)>0.5 || ib.x+ib.width>272.5 || image.Opacity()!=1) return 116;
+    if (std::abs(ib.y-2)>0.5 || std::abs(ib.height-44)>0.5 || std::abs(ib.x-216)>0.5 || ib.x+ib.width>272.5 || image.Opacity()!=1) return 116;
     // A moving StartButton invalidates the overlay immediately.
     f.start.Width(80);f.layoutAt(320);
     if (step() || overlay.element() || f.root.Children().Size()!=2) return 117;
@@ -515,14 +524,14 @@ int exercise(std::string_view scenario) {
         if (!screen.draw(*region,f.weather,value,0)) return 17;
         if (screen.elements().size()!=1 || f.panel.Children().Size()!=2) return 18;
         auto image=screen.element().as<Canvas>();
-        if (image.Height()!=40 || image.Width()<=0 || trackOf(image).Children().Size()!=2) return 19;
+        if (image.Height()!=44 || image.Width()<=0 || trackOf(image).Children().Size()!=2) return 19;
         auto front=trackOf(image).Children().GetAt(0).as<Shapes::Path>();
         auto copy=trackOf(image).Children().GetAt(1).as<Shapes::Path>();
         auto dots=front.Data().as<Media::GeometryGroup>();
         if (!dots.Children().Size() || copy.Data()==front.Data() || copy.Data().as<Media::GeometryGroup>().Children().Size()!=dots.Children().Size() || !front.Fill() ||
             front.IsHitTestVisible() || copy.IsHitTestVisible()) return 20;
         auto rect=dots.Children().GetAt(0).as<Media::RectangleGeometry>().Rect();
-        if (rect.Width!=2 || rect.Height!=2) return 145;
+        if (std::abs(rect.Width-1.7)>0.01 || rect.Height!=rect.Width) return 145;
         if (!screen.draw(*region,f.weather,value,0.1) || front.Data()!=dots ||
             !screen.animated() || std::abs(Canvas::GetLeft(copy)-front.Width())>0.01) return 21;
         f.button.Width(136); f.layoutAt(184);

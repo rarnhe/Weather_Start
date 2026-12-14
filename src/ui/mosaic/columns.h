@@ -6,7 +6,7 @@
 #include <algorithm>
 #include <utility>
 namespace mosaic {
-using Column=uint16_t;
+using Column=uint32_t;
 inline constexpr unsigned rows=10, dot=2;
 inline constexpr Column mask=(1u<<rows)-1;
 using Columns=std::vector<Column>;

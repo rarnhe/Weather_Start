@@ -1,6 +1,6 @@
 #include "../src/ui/watcher/weather_state.h"
 #include "../src/ui/watcher/gap_stability.h"
-#include "../src/ui/mosaic/columns.h"
+#include "../src/ui/mosaic/sampling.h"
 #include "../src/ui/shared/motion.h"
 #include <iostream>
 #include <limits>
@@ -54,6 +54,14 @@ int main(int argc, char** argv) {
     }
     if (scenario=="mosaic") {
         using namespace mosaic;
+        if (gridRows(44,1)!=22 || gridRows(44,1.25)!=27 || gridRows(44,2)!=32 ||
+            !han(0x9b31) || !han(0x20000) || han('A')) return 50;
+        uint8_t thin[144]{};
+        for (int i=0;i<12;++i) { thin[5*12+i]=255; thin[12*i+5]=255; }
+        auto shape=sample(thin,12,12,3,3,true);
+        if (shape!=Columns{2,7,2} || sample(thin,12,12,3,3,false)==shape) return 51;
+        uint8_t filled[32]; std::fill_n(filled,32,255);
+        if (sample(filled,1,32,1,32,true)!=Columns{0xffffffffu}) return 52;
         Columns cols;
         appendGlyph(cols,{1,2}); appendGlyph(cols,{0xffff});
         if (cols!=Columns{1,0,2,0,0,mask,0}) return 27;

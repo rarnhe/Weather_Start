@@ -1,5 +1,5 @@
 #pragma once
-#include "raster.h"
+#include "directwrite.h"
 #include "../shared/strip.h"
 #include <winrt/Windows.UI.Xaml.Shapes.h>
 
@@ -7,16 +7,16 @@ namespace mosaic {
 using namespace winrt::Windows::UI::Xaml;
 using namespace winrt::Windows::UI::Xaml::Controls;
 
-// Store geometry in DIPs. Each lit bit still describes a 2x2 physical pixel dot.
-inline Media::GeometryGroup geometry(Columns const& data,unsigned pitch,double scale) {
+inline Media::GeometryGroup geometry(Columns const& data,unsigned lines,double height,double scale) {
     Media::GeometryGroup group;
     const auto children=group.Children();
-    const float side=static_cast<float>(dot/scale);
+    const double pitch=height/lines;
+    const float size=static_cast<float>(0.85*(std::min)(dot/scale,pitch));
     for (size_t x=0;x<data.size();++x) {
-        for (unsigned y=0;y<rows;++y) {
-            if (!(data[x]&(1u<<y))) continue;
+        for (unsigned y=0;y<lines;++y) {
+            if (!(data[x]&(Column{1}<<y))) continue;
             Media::RectangleGeometry rect;
-            rect.Rect({static_cast<float>(x*dot/scale),static_cast<float>(y*pitch/scale),side,side});
+            rect.Rect({static_cast<float>(x*dot/scale),static_cast<float>(y*(height-size)/(lines-1)),size,size});
             children.Append(rect);
         }
     }
@@ -28,7 +28,8 @@ class Renderer {
     Shapes::Path first,second;
     Columns data;
     double cachedScale=0;
-    unsigned pitch=0;
+    std::wstring value;
+    double cachedHeight=0;
 public:
     explicit Renderer(native_peer::PeerSet& peers) {
         strip.attach(peers,first,second);
@@ -42,29 +43,42 @@ public:
     bool animated() const { return strip.animated(); }
     void configure(std::wstring_view text) {
         strip.hide();
-        data=encode(text);
+        value=text;
         cachedScale=0;
     }
     bool draw(watcher::Region const& region,double dt) {
-        const auto width=region.area.width,height=region.area.height,scale=region.scale;
-        const double pixels=height*scale;
-        if (pixels<rows*dot || width*scale<dot || data.empty()) return false;
-        const unsigned nextPitch=pixels>=48?4:pixels>=30?3:2;
-        const auto count=static_cast<size_t>((std::min)(4096.0,std::floor(width*scale/dot)));
-        if (!count) return false;
+        auto band=region;
+        if (region.sharedOverlay) {
+            // Use the taskbar canvas, not the weather button's inner height.
+            auto box=region.area;
+            box.y=inset;
+            box.height=region.host.ActualHeight()-2*inset;
+            if (box.height<=0) return false;
+            auto clipped=watcher::finishRegion(region.host,box);
+            if (!clipped) return false;
+            band.area=clipped->area;
+        } else {
+            band.area.y+=inset;
+            band.area.height-=2*inset;
+        }
+        const double scale=region.scale,h=band.area.height;
+        if (h*scale<20 || band.area.width*scale<dot) return false;
+        const unsigned lines=gridRows(h,scale);
+        const double w=std::floor(band.area.width*scale/dot)*dot/scale;
+        const bool rebuild=cachedHeight!=h || cachedScale!=scale;
+        if (rebuild) data=encodeAlpha(value,lines);
+        if (data.empty()) return false;
         const double period=data.size()*dot/scale;
-        const double w=count*dot/scale,h=rows*nextPitch/scale;
-        if (pitch!=nextPitch || cachedScale!=scale) {
+        if (rebuild) {
             for (auto const& path:{first,second}) {
                 path.Width(period);
                 path.Height(h);
-                path.Data(geometry(data,nextPitch,scale));
+                path.Data(geometry(data,lines,h,scale));
             }
-            pitch=nextPitch;
+            cachedHeight=h;
             cachedScale=scale;
         }
-        const double y=std::floor((pixels-rows*pitch)/2)/scale;
-        return strip.draw(region,region.area.y+y,w,h,period,
+        return strip.draw(band,band.area.y,w,h,period,
                           motion::Loop::dots(period,static_cast<int32_t>(data.size())),dt);
     }
 };
