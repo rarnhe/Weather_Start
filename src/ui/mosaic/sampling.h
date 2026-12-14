@@ -2,9 +2,9 @@
 #include "columns.h"
 
 namespace mosaic {
-inline constexpr double inset=2.0;
-inline unsigned gridRows(double height,double scale) {
-    return static_cast<unsigned>(std::clamp(std::floor(height*scale/2),10.0,32.0));
+inline unsigned gridRows(double pixels) {
+    if (!std::isfinite(pixels) || pixels<2*margin+extent(5)) return 0;
+    return static_cast<unsigned>((std::min)(32.0,std::floor((pixels-2*margin+pitch-dot)/pitch)));
 }
 inline bool han(uint32_t c) {
     return (c>=0x3400 && c<=0x4dbf) || (c>=0x4e00 && c<=0x9fff) ||
@@ -46,9 +46,9 @@ inline Columns sample(uint8_t const* alpha,int w,int h,unsigned nx,unsigned ny,b
             const auto left=cell(x-1,y).mean,right=cell(x+1,y).mean;
             const bool ridge=(c.horizontal>=150 && c.mean>up && c.mean>=down) ||
                              (c.vertical>=150 && c.mean>left && c.mean>=right);
-            const bool valley=(c.mean+36<(std::min)(up,down) ||
-                               c.mean+36<(std::min)(left,right));
-            lit=(c.mean>=96 || (c.mean>=18 && ridge)) && !(valley && c.mean<150);
+            const bool valley=(c.mean+26<(std::min)(up,down) ||
+                               c.mean+26<(std::min)(left,right));
+            lit=(c.mean>=96 || (c.mean>=18 && ridge)) && !(valley && c.mean<165 && !ridge);
         }
         if (lit) result[x-1]|=Column{1}<<(y-1);
     }

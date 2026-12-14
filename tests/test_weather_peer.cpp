@@ -103,10 +103,10 @@ int testDiscovery() {
     return 0;
 }
 int testRaster() {
-    auto sample=mosaic::geometry({1,0,512},10,20,2);
+    auto sample=mosaic::geometry({1,0,512},10,2,false);
     if (sample.Children().Size()!=2) return 146;
     auto last=sample.Children().GetAt(1).as<Media::RectangleGeometry>().Rect();
-    if (last.X!=2 || std::abs(last.Y+last.Height-20)>0.01 || std::abs(last.Width-0.85)>0.01 || last.Height!=last.Width) return 147;
+    if (last.X!=3 || last.Y!=13.5 || last.Width!=1 || last.Height!=last.Width) return 147;
     auto a=mosaic::encodeAlpha(L"A",22),b=mosaic::encodeAlpha(L"你好",22);
     auto lit=[](auto const& cols){return std::any_of(cols.begin(),cols.end(),[](auto c){return c!=0;});};
     if (a.empty() || b.empty() || !lit(a) || !lit(b) || !mosaic::encodeAlpha(L"",22).empty()) return 40;
@@ -237,7 +237,7 @@ int testGapOverlay() {
     // Reproduce the real constraint: RootPanel and outer Button remain
     // narrow and explicitly clipped. StartButton is much farther right.
     f.root.Name(L"RootGrid");
-    f.button.Height(40); // Mosaic must still use 44 of the 48 taskbar DIPs.
+    f.button.Height(40); // The 48px host, not the 40px button, determines dot count.
     f.button.Width(216);f.panel.Width(152);f.panel.MaxWidth(152);
     f.weather.Margin({10,0,0,0});
     Media::RectangleGeometry clip;clip.Rect({0,0,216,48});f.button.Clip(clip);
@@ -277,7 +277,7 @@ int testGapOverlay() {
     if (!screen.draw(*region,f.weather,value,0)) {dumpScreen(screen,*region);return 115;}
     auto image=screen.element().as<Canvas>();
     auto ib=watcher::bounds(image,region->host);
-    if (std::abs(ib.y-2)>0.5 || std::abs(ib.height-44)>0.5 || std::abs(ib.x-216)>0.5 || ib.x+ib.width>272.5 || image.Opacity()!=1) return 116;
+    if (std::abs(ib.y-5)>0.5 || std::abs(ib.height-38)>0.5 || std::abs(ib.x-216)>0.5 || ib.x+ib.width>272.5 || image.Opacity()!=1) return 116;
     // A moving StartButton invalidates the overlay immediately.
     f.start.Width(80);f.layoutAt(320);
     if (step() || overlay.element() || f.root.Children().Size()!=2) return 117;
@@ -311,6 +311,60 @@ int testGapOverlay() {
     for (int i=0;i<5;++i) if (step()) return 124;
     overlay.reset();
     if (f.root.Children().Size()!=3 || f.root.Children().GetAt(2)!=foreign) return 125;
+    return 0;
+}
+int testVertical() {
+    Fixture f;
+    f.root.Width(48); f.root.Height(320);
+    auto arrange=[&] {
+        f.root.Measure({48,320}); f.root.Arrange({0,0,48,320}); f.root.UpdateLayout();
+    };
+    for (auto const& item:{f.button,f.panel,f.weather,f.start}) {
+        item.Width(48); item.Height(48);
+        item.HorizontalAlignment(HorizontalAlignment::Left);
+        item.VerticalAlignment(VerticalAlignment::Top);
+    }
+    f.start.Margin({0,176,0,0});
+    arrange();
+    watcher::GapSensor sensor;watcher::GapOverlay overlay;display::Screen screen;
+    auto now=layout::GapClock::now();
+    auto step=[&] {
+        sensor.observe(f.weather,f.button,f.root,f.panel);
+        auto r=overlay.sample(sensor,f.weather,f.button,f.panel,now);
+        now+=std::chrono::milliseconds(250);
+        return r;
+    };
+    for (int i=0;i<4;++i) step();
+    arrange();auto region=step();
+    if (!region || !region->vertical || region->area.y!=48 || region->area.height!=128) return 152;
+    weather_ipc::Display value{weather_ipc::Mode::normal,L"ABCDEFGHIJKLMNOPQRSTUVWXYZ",L"深圳"};
+    screen.draw(*region,f.weather,value,0);arrange();
+    if (!screen.draw(*region,f.weather,value,0.1) || !screen.animated() ||
+        rowText(screen,0).Text().size()!=51 || Canvas::GetTop(rowText(screen,0,1))<=128 ||
+        Canvas::GetLeft(rowText(screen,0,1))!=0) return 153;
+    auto a=watcher::bounds(screen.element(),region->host);
+    auto b=watcher::bounds(screen.elements()[1],region->host);
+    if (a.x+a.width>b.x+0.5 || !layout::fits(a,region->area) || !layout::fits(b,region->area)) return 154;
+    value={weather_ipc::Mode::mosaic,L"深圳天气晴朗",L""};
+    screen.draw(*region,f.weather,value,0);arrange();
+    if (!screen.draw(*region,f.weather,value,0.1) || !screen.animated()) return 155;
+    auto copy=trackOf(screen.element()).Children().GetAt(1).as<Shapes::Path>();
+    auto box=watcher::bounds(screen.element(),region->host);
+    if (box.width!=38 || box.x!=5 || box.y!=48 || Canvas::GetTop(copy)!=copy.Height() ||
+        Canvas::GetLeft(copy)!=0 || copy.Width()!=38) return 156;
+    screen.remove();
+    // Reverse the order: the bottommost task icon now sets the upper boundary.
+    f.start.Margin({0,0,0,0}); f.button.Margin({0,272,0,0});
+    Grid app;app.Name(L"TaskListButton");app.Height(40);app.Width(48);
+    app.VerticalAlignment(VerticalAlignment::Top);app.Margin({0,48,0,0});
+    f.root.Children().Append(app);arrange();
+    if (step() || overlay.element()) return 157;
+    for (int i=0;i<3;++i) step();
+    arrange();region=step();
+    if (!region || !region->vertical || region->area.y!=88 || region->area.height!=184 ||
+        sensor.edgeElement()!=app) return 158;
+    app.Height(230);arrange();
+    if (step() || overlay.element()) return 159;
     return 0;
 }
 int testLeftTaskGap() {
@@ -524,14 +578,14 @@ int exercise(std::string_view scenario) {
         if (!screen.draw(*region,f.weather,value,0)) return 17;
         if (screen.elements().size()!=1 || f.panel.Children().Size()!=2) return 18;
         auto image=screen.element().as<Canvas>();
-        if (image.Height()!=44 || image.Width()<=0 || trackOf(image).Children().Size()!=2) return 19;
+        if (image.Height()!=38 || image.Width()<=0 || trackOf(image).Children().Size()!=2) return 19;
         auto front=trackOf(image).Children().GetAt(0).as<Shapes::Path>();
         auto copy=trackOf(image).Children().GetAt(1).as<Shapes::Path>();
         auto dots=front.Data().as<Media::GeometryGroup>();
         if (!dots.Children().Size() || copy.Data()==front.Data() || copy.Data().as<Media::GeometryGroup>().Children().Size()!=dots.Children().Size() || !front.Fill() ||
             front.IsHitTestVisible() || copy.IsHitTestVisible()) return 20;
         auto rect=dots.Children().GetAt(0).as<Media::RectangleGeometry>().Rect();
-        if (std::abs(rect.Width-1.7)>0.01 || rect.Height!=rect.Width) return 145;
+        if (std::abs(rect.Width-2)>0.01 || rect.Height!=rect.Width) return 145;
         if (!screen.draw(*region,f.weather,value,0.1) || front.Data()!=dots ||
             !screen.animated() || std::abs(Canvas::GetLeft(copy)-front.Width())>0.01) return 21;
         f.button.Width(136); f.layoutAt(184);
@@ -578,7 +632,7 @@ int main(int argc,char** argv) {
     try {
         auto manager=Hosting::WindowsXamlManager::InitializeForCurrentThread();
         const std::string_view scenario=argc==2?argv[1]:"collection";
-        const int result=scenario=="left-task-gap"?testLeftTaskGap():scenario=="gap-overlay"?testGapOverlay():scenario=="native-rich"?testNativeRich():scenario=="discovery"?testDiscovery():scenario=="raster"?testRaster():scenario=="peer-fallback"?testPeerFallback():scenario=="read-only"?testReadOnlyWatcher():scenario=="native-baseline"?testNativeBaseline():exercise(scenario);
+        const int result=scenario=="vertical"?testVertical():scenario=="left-task-gap"?testLeftTaskGap():scenario=="gap-overlay"?testGapOverlay():scenario=="native-rich"?testNativeRich():scenario=="discovery"?testDiscovery():scenario=="raster"?testRaster():scenario=="peer-fallback"?testPeerFallback():scenario=="read-only"?testReadOnlyWatcher():scenario=="native-baseline"?testNativeBaseline():exercise(scenario);
         if (result) std::cerr<<"Weather display assertion "<<result<<" failed\n";
         manager.Close(); return result;
     } catch (winrt::hresult_error const& e) {

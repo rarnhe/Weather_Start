@@ -53,13 +53,19 @@ inline bool visible(DependencyObject const& node) {
         if (auto e=n.try_as<UIElement>();e && e.Visibility()!=Visibility::Visible) return false;
     return true;
 }
+inline bool verticalRoot(UIElement const& root) {
+    auto e=root.try_as<FrameworkElement>();
+    return e && e.ActualWidth()>0 && e.ActualHeight()>e.ActualWidth();
+}
 inline void findStart(DependencyObject const& n,UIElement const& root,layout::Box weather,
                       FrameworkElement& best,double& distance,unsigned& budget,unsigned depth=0) {
     if (!n || !budget || depth>80) return;
     --budget;
     if (auto e=n.try_as<FrameworkElement>();e &&
         startIdentity(e.Name(),winrt::get_class_name(e),Automation::AutomationProperties::GetAutomationId(e)) && visible(e)) {
-        const auto b=bounds(e,root);
+        const bool v=verticalRoot(root);
+        const auto b=layout::flow(bounds(e,root),v);
+        weather=layout::flow(weather,v);
         if (layout::validSize(b.width,b.height) && b.y<weather.y+weather.height &&
             b.y+b.height>weather.y) {
             const double d=std::abs((b.x+b.width/2)-(weather.x+weather.width/2));
@@ -146,7 +152,9 @@ struct EdgeScan {
         }
     }
     void consider(FrameworkElement const& e,UIElement const& root,layout::Box band) {
-        const auto b=bounds(e,root);
+        const bool v=verticalRoot(root);
+        const auto b=layout::flow(bounds(e,root),v);
+        band=layout::flow(band,v);
         if (!layout::validSize(b.width,b.height) || !std::isfinite(b.x) || !std::isfinite(b.y) ||
             b.y>=band.y+band.height || b.y+b.height<=band.y) {note(e,root,L"unmeasured");return;}
         ++recognized;note(e,root,L"button");
@@ -199,6 +207,7 @@ struct Region {
     layout::Box area{};
     double scale=1;
     bool sharedOverlay=false;
+    bool vertical=false;
 };
 inline std::optional<Region> finishRegion(Panel const& host,std::optional<layout::Box> region) {
     for (DependencyObject n=host;n && region;n=parent(n)) {
@@ -234,7 +243,13 @@ class GapSensor {
     std::optional<layout::GapReading> reading;
     std::chrono::steady_clock::time_point nextTrace{};
     std::wstring trace;
+    bool vertical=false;
 public:
+    const wchar_t* sideLabel() const {
+        if (vertical) return side==layout::GapSide::leftOfWeather?L" side=aboveWeather":L" side=belowWeather";
+        return side==layout::GapSide::leftOfWeather?L" side=leftOfWeather":L" side=rightOfWeather";
+    }
+    bool isVertical() const { return vertical; }
     void reset() { start={}; edge={}; root={}; side=layout::GapSide::rightOfWeather; retry={}; requested=measured=0; reading.reset(); nextTrace={}; trace.clear(); ++revision; observation=L"StartButton not sampled"; }
     void rediscover() { start={}; edge={}; retry={}; reading.reset(); ++revision; }
     auto const& measurement() const { return reading; }
@@ -259,6 +274,8 @@ public:
         auto rootUi=visualRoot.try_as<UIElement>();
         auto now=std::chrono::steady_clock::now();
         if (root.get()!=visualRoot) { auto oldSide=side; reset(); side=oldSide; root=winrt::make_weak(visualRoot); observation=L"StartButton unavailable"; }
+        const bool nextVertical=rootUi && verticalRoot(rootUi);
+        if (vertical!=nextVertical) { rediscover();vertical=nextVertical; }
         auto previous=start.get();
         auto edge=previous;
         if (edge && (!visible(edge) || !ancestor(edge,visualRoot) ||
@@ -275,7 +292,8 @@ public:
         if (edge!=previous) ++revision;
         start=edge?winrt::make_weak(edge):winrt::weak_ref<FrameworkElement>{};
         if (!edge || !rootUi) return;
-        const auto w=bounds(weather,rootUi),startBox=bounds(edge,rootUi),band=bounds(button,rootUi);
+        auto axis=[&](auto const& e){return layout::flow(bounds(e,rootUi),vertical);};
+        const auto w=axis(weather),startBox=axis(edge),band=axis(button);
         if (!layout::validSize(w.width,w.height) || !layout::validSize(startBox.width,startBox.height) ||
             !layout::validSize(band.width,band.height)) return;
         const auto nextSide=startBox.x+startBox.width/2<w.x+w.width/2?
@@ -284,7 +302,7 @@ public:
         auto boundary=edge;
         FrameworkElement weatherEdge=button;
         if (side==layout::GapSide::leftOfWeather) {
-            weatherEdge=leftWeatherEdge(weather,panel);
+            if (!vertical) weatherEdge=leftWeatherEdge(weather,panel);
             std::wstring candidates;
             const bool diagnose=now>=nextTrace;
             boundary=lastTaskIcon(rootUi,edge,button,diagnose?&candidates:nullptr);
@@ -300,12 +318,12 @@ public:
         if (this->edge.get()!=boundary) ++revision;
         this->edge=boundary?winrt::make_weak(boundary):winrt::weak_ref<FrameworkElement>{};
         if (!boundary) {observation=L"last task icon unavailable";return;}
-        const auto p=bounds(panel,rootUi);
-        const auto boundaryBox=bounds(boundary,rootUi);
+        const auto p=axis(panel);
+        const auto boundaryBox=axis(boundary);
         if (side==layout::GapSide::leftOfWeather) {
             // Re-scan on every observation: app additions, removals and
             // resizing must invalidate the stable gap before another frame.
-            auto left=bounds(weatherEdge,rootUi);
+            auto left=axis(weatherEdge);
             measured=left.x-boundaryBox.x-boundaryBox.width;
             if (!layout::validSize(left.width,left.height) || !std::isfinite(measured) ||
                 measured<=0 || left.y>=boundaryBox.y+boundaryBox.height ||
@@ -314,8 +332,8 @@ public:
             reading=layout::GapReading{left,boundaryBox,p.x,p.y,p.height,requested,measured,revision,side};
             observation=L"last task icon gap measured (read-only)";
         } else {
-            const auto buttonBox=bounds(button,panel);
-            auto plan=layout::panelPlan(buttonBox,bounds(boundary,panel),buttonBox);
+            const auto buttonBox=layout::flow(bounds(button,panel),vertical);
+            auto plan=layout::panelPlan(buttonBox,layout::flow(bounds(boundary,panel),vertical),buttonBox);
             if (!plan) {observation=L"no clear StartButton gap";return;}
             requested=plan->width; measured=plan->gap;
             reading=layout::GapReading{band,boundaryBox,p.x,p.y,p.height,requested,measured,revision,side};

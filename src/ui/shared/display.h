@@ -15,6 +15,7 @@ class Screen {
     std::optional<weather_ipc::Mode> mode;
     std::optional<weather_ipc::Display> content;
     std::chrono::steady_clock::time_point styleAt{};
+    bool vertical=false;
     bool ensure(Panel const& host,Grid const& weather,weather_ipc::Mode next) {
         if (mode==next && peers.intact(host)) return true;
         remove();
@@ -47,12 +48,13 @@ public:
             reason=L"weather is not a sibling"; hide(); return false;
         }
         if (!ensure(region.host,weather,value.mode)) { reason=L"foreign display marker"; return false; }
-        const bool changed=!content || *content!=value;
+        const bool changed=!content || *content!=value || vertical!=region.vertical;
+        vertical=region.vertical;
         bool shown=false;
         if (normalView) {
             auto now=std::chrono::steady_clock::now();
             if (changed || now>=styleAt) {
-                normalView->configure(weather,value.title,value.message);
+                normalView->configure(weather,value.title,value.message,region.vertical);
                 styleAt=now+std::chrono::seconds(1);
             }
             shown=normalView->draw(region,changed?0:dt);

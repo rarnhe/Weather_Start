@@ -18,18 +18,20 @@ inline Grid commonGrid(FrameworkElement const& button,FrameworkElement const& st
 inline constexpr wchar_t gapOverlayName[]=L"WeatherStartGapOverlay";
 inline std::optional<Region> sharedGap(Panel const& host,Grid const& weather,
                                        FrameworkElement const& start,FrameworkElement const& button,
-                                       layout::GapSide side=layout::GapSide::rightOfWeather,Panel weatherPanel=nullptr) {
-    const auto s=bounds(start,host),b=bounds(button,host);
-    const layout::Box viewport{0,0,host.ActualWidth(),host.ActualHeight()};
+                                       layout::GapSide side=layout::GapSide::rightOfWeather,Panel weatherPanel=nullptr,bool vertical=false) {
+    const auto s=layout::flow(bounds(start,host),vertical),b=layout::flow(bounds(button,host),vertical);
+    const auto viewport=layout::flow({0,0,host.ActualWidth(),host.ActualHeight()},vertical);
     const bool leftAligned=side==layout::GapSide::leftOfWeather;
-    const auto leftWeather=leftAligned?bounds(leftWeatherEdge(weather,weatherPanel),host):b;
+    const auto leftWeather=leftAligned && !vertical?bounds(leftWeatherEdge(weather,weatherPanel),host):b;
     auto area=leftAligned?layout::clearGap(s,leftWeather,b,viewport):layout::clearGap(b,s,b,viewport);
     if (!area) return {};
     const double left=(std::max)(area->x,leftAligned?s.x+s.width+layout::startClearance:b.x+b.width);
     const double right=(std::min)(area->x+area->width,leftAligned?leftWeather.x:s.x-layout::startClearance);
     area->x=left;area->width=right-left;
     if (!layout::validSize(area->width,area->height)) return {};
-    return finishRegion(host,area);
+    auto result=finishRegion(host,layout::flow(*area,vertical));
+    if (result) result->vertical=vertical;
+    return result;
 }
 // Left alignment can place the weather and apps in different branches.
  // Inspect all common Grids, including a root traversal if parent links
@@ -37,7 +39,7 @@ inline std::optional<Region> sharedGap(Panel const& host,Grid const& weather,
  // the nearest ancestor. Never modify native clipping or layout.
 inline Grid leftGapHost(FrameworkElement const& button,FrameworkElement const& edge,
                         DependencyObject const& root,Grid const& weather,Panel const& panel,
-                        std::wstring* trace=nullptr) {
+                        std::wstring* trace=nullptr,bool vertical=false) {
     Grid best{nullptr};double width=0;
     std::vector<Grid> seen;
     auto consider=[&](Grid const& g) {
@@ -45,11 +47,11 @@ inline Grid leftGapHost(FrameworkElement const& button,FrameworkElement const& e
             !visible(g) || std::find(seen.begin(),seen.end(),g)!=seen.end()) return;
         seen.push_back(g);
         if (!containsNode(g,button) || !containsNode(g,edge)) return;
-        auto candidate=sharedGap(g,weather,edge,button,layout::GapSide::leftOfWeather,panel);
+        auto candidate=sharedGap(g,weather,edge,button,layout::GapSide::leftOfWeather,panel,vertical);
         if (trace && seen.size()<=32) *trace+=L" | "+std::wstring(g.Name().c_str())+
             L" size="+std::to_wstring(g.ActualWidth())+L"x"+std::to_wstring(g.ActualHeight())+
-            L" usable="+std::to_wstring(candidate?candidate->area.width:0);
-        if (candidate && candidate->area.width>width+0.5) {best=g;width=candidate->area.width;}
+            L" usable="+std::to_wstring(candidate?layout::flow(candidate->area,vertical).width:0);
+        if (candidate && layout::flow(candidate->area,vertical).width>width+0.5) {best=g;width=layout::flow(candidate->area,vertical).width;}
     };
     bool reachedRoot=false;
     for (auto p=parent(button);p;p=parent(p)) {
@@ -123,7 +125,7 @@ public:
         const bool left=sensor.gapSide()==layout::GapSide::leftOfWeather;
         const bool diagnose=left && now>=nextTrace;
         if (diagnose) {nextTrace=now+std::chrono::seconds(2);hostTrace=L"left host candidates";}
-        auto host=left?leftGapHost(button,edge,sensor.rootElement(),weather,panel,diagnose?&hostTrace:nullptr):
+        auto host=left?leftGapHost(button,edge,sensor.rootElement(),weather,panel,diagnose?&hostTrace:nullptr,sensor.isVertical()):
             commonGrid(button,edge,sensor.rootElement());
         if (diagnose) hostTrace+=L" selected="+(host?std::wstring(host.Name().c_str()):L"none");
         if (!host || host==panel || !visible(host)) {
@@ -131,7 +133,7 @@ public:
         }
         // Preflight before inserting a child: a narrow/fully clipped gap must
         // not trigger repeated attach/remove cycles on every 50ms frame.
-        auto candidate=sharedGap(host,weather,edge,button,sensor.gapSide(),panel);
+        auto candidate=sharedGap(host,weather,edge,button,sensor.gapSide(),panel,sensor.isVertical());
         if (!candidate) {
             detach();reason=L"no clear shared Grid space";return {};
         }
@@ -142,7 +144,7 @@ public:
         if (!layout::validSize(canvas.ActualWidth(),canvas.ActualHeight())) {
             reason=L"awaiting shared Grid overlay layout";return {};
         }
-        auto region=sharedGap(canvas,weather,edge,button,sensor.gapSide(),panel);
+        auto region=sharedGap(canvas,weather,edge,button,sensor.gapSide(),panel,sensor.isVertical());
         if (!region) {canvas.Opacity(0);reason=L"shared Grid gap clipped";return {};}
         if (canvas.Opacity()!=1) canvas.Opacity(1);
         region->sharedOverlay=true;

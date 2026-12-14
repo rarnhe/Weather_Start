@@ -14,6 +14,10 @@ inline bool inside(double x,double y,double w,double h,double outerW,double oute
         x>=-epsilon&&y>=-epsilon&&x+w<=outerW+epsilon&&y+h<=outerH+epsilon;
 }
 struct Box { double x, y, width, height; };
+// In flow coordinates x always runs along the taskbar. This is its own inverse.
+inline Box flow(Box b,bool vertical) {
+    return vertical?Box{b.y,b.x,b.height,b.width}:b;
+}
 enum class GapSide { rightOfWeather, leftOfWeather };
 inline bool fits(Box item, Box outer) {
     return inside(item.x-outer.x,item.y-outer.y,item.width,item.height,outer.width,outer.height);

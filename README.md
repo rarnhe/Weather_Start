@@ -86,7 +86,9 @@ GitHub Actions 分别测试 GCC 和 MSVC 的模块化及整合模式；模块化
 
 Mosaic 使用 DirectWrite TextLayout 选择字体，按 Unicode 码点提取字形的 Alpha 覆盖率。三通道取平均，同一条文字内的重复字形只采样一次。普通字形按面积采样，汉字保留方形字面并额外检测横竖细线和相邻笔画间的低覆盖区域。效果依赖系统字体，缺字、复杂连字和彩色 Emoji 不保证正确显示。
 
-点阵以任务栏共享画布为基准，上下各留 2 DIP，并遵守祖先裁剪。48 DIP 任务栏的可用高度为 44 DIP，100% 缩放时使用 22 行。列数据为 uint32_t，按物理高度使用 10 到 32 行，低于 20 物理像素时隐藏。相邻列间距 2 物理像素，每 100 ms 移动一列。两份 Path 分别缓存 GeometryGroup，仅文字、高度或 DPI 改变时重新生成。
+任务栏方向由 XAML 根的实测长边确定。左右竖栏按 Y 轴寻找天气按钮与开始按钮或末个任务图标之间的空隙。文字正立，Normal 的两个字段分列显示，Mosaic 逐字向下排列。内容超出长度时从下向上滚动。布局变化时重新测量，空隙不足时隐藏。仍依赖可识别的天气和开始按钮。
+
+Mosaic 按物理像素排列，每点 2×2 px，步距 3 px，字格之间净空 4 px。短边两侧各预留至少 4 px，按完整点阵居中，最多 32 行。48 px 时为 13×13，实际占 38 px，两侧各 5 px。按覆盖率低谷尽量分开相邻笔画，保留斜线细节。每 100 ms 移动一个步距。两份 Path 分别缓存 GeometryGroup，方向、点阵行数、文字或 DPI 改变时重新生成。
 
 新协议 WST2（dwData=0x57535432）：UTF-16 模式码 1=normal、2=mosaic，随后 Title、NUL、Message、NUL；每字段最多 512 UTF-16 单元，mosaic 的 Message 必须为空。C++ 调用 weather_ipc::sendDisplay({weather_ipc::Mode::normal,L"Title",L"Message"})。WST1/WST2 线协议不变，空内容清空显示（不再恢复问候语）。接收成功不等于视觉显示成功。
 

@@ -54,8 +54,12 @@ int main(int argc, char** argv) {
     }
     if (scenario=="mosaic") {
         using namespace mosaic;
-        if (gridRows(44,1)!=22 || gridRows(44,1.25)!=27 || gridRows(44,2)!=32 ||
+        if (gridRows(48)!=13 || gridRows(60)!=17 || gridRows(96)!=29 || gridRows(10)!=0 ||
             !han(0x9b31) || !han(0x20000) || han('A')) return 50;
+        Columns across,down;
+        for (int i=0;i<2;++i) { append(across,{1,3,4},3,false);append(down,{1,3,4},3,true); }
+        if (across!=Columns{1,3,4,0,1,3,4} || down!=Columns{3,2,4,0,3,2,4} ||
+            extent(13)!=38 || pitch-dot!=1 || 2*pitch-dot!=4) return 53;
         uint8_t thin[144]{};
         for (int i=0;i<12;++i) { thin[5*12+i]=255; thin[12*i+5]=255; }
         auto shape=sample(thin,12,12,3,3,true);

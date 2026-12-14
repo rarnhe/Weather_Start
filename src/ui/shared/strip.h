@@ -19,9 +19,10 @@ class Strip {
     Loop current{};
     double elapsed=0;
 
-    void start(Loop loop) {
+    bool vertical=false;
+    void start(Loop loop,bool up) {
         stop();
-        current=loop;
+        current=loop; vertical=up;
         try {
             Preview::SetIsTranslationEnabled(track,true);
             auto target=Preview::GetElementVisual(track);
@@ -34,7 +35,8 @@ class Strip {
                 easing=step;
             } else easing=compositor.CreateLinearEasingFunction();
             animation.InsertKeyFrame(0.0f,{0,0,0});
-            animation.InsertKeyFrame(1.0f,{-static_cast<float>(loop.distance),0,0},easing);
+            const float end=-static_cast<float>(loop.distance);
+            animation.InsertKeyFrame(1.0f,{up?0.0f:end,up?end:0.0f,0},easing);
             animation.Duration(winrt::Windows::Foundation::TimeSpan{static_cast<int64_t>(loop.seconds*10000000)});
             animation.IterationBehavior(comp::AnimationIterationBehavior::Forever);
             target.StartAnimation(L"Translation",animation);
@@ -62,30 +64,35 @@ public:
             } catch (winrt::hresult_error const&) {} // host already disconnected
             visual=nullptr;
         }
-        if (elapsed) fallback.X(0);
+        if (elapsed) {fallback.X(0);fallback.Y(0);}
         current={}; elapsed=0;
     }
     void hide() { stop(); native_peer::hide(viewport); }
     bool animated() const { return visual!=nullptr; }
-    bool draw(watcher::Region const& region,double y,double width,double height,
-              double contentWidth,Loop loop,double dt) {
+    bool draw(watcher::Region const& region,double cross,double length,double thickness,
+              double contentLength,Loop loop,double dt) {
+        const bool up=region.vertical;
+        const double width=up?thickness:length,height=up?length:thickness;
         if (viewport.Width()!=width) viewport.Width(width);
         if (viewport.Height()!=height) viewport.Height(height);
-        const bool moving=contentWidth>width;
+        const bool moving=contentLength>length;
         auto copy=track.Children().GetAt(1);
         if (copy.Opacity()!=(moving?1:0)) copy.Opacity(moving?1:0);
-        if (Canvas::GetLeft(copy)!=loop.distance) Canvas::SetLeft(copy,loop.distance);
-        const double extent=moving?loop.distance+contentWidth:contentWidth;
-        if (track.Width()!=extent) track.Width(extent);
-        if (track.Height()!=height) track.Height(height);
-        if (!native_peer::placeClipped(viewport,region,region.area.x,y,width,height)) {
+        const double left=up?0:loop.distance,top=up?loop.distance:0;
+        if (Canvas::GetLeft(copy)!=left) Canvas::SetLeft(copy,left);
+        if (Canvas::GetTop(copy)!=top) Canvas::SetTop(copy,top);
+        const double extent=moving?loop.distance+contentLength:contentLength;
+        const double tw=up?thickness:extent,th=up?extent:thickness;
+        if (track.Width()!=tw) track.Width(tw);
+        if (track.Height()!=th) track.Height(th);
+        if (!native_peer::placeClipped(viewport,region,up?cross:region.area.x,up?region.area.y:cross,width,height)) {
             stop(); return false;
         }
         if (!moving) { stop(); return true; }
-        if (current!=loop) start(loop);
+        if (current!=loop || vertical!=up) start(loop,up);
         if (!visual) {
             elapsed+=(std::max)(0.0,dt);
-            fallback.X(-loop.offset(elapsed));
+            if (up) fallback.Y(-loop.offset(elapsed)); else fallback.X(-loop.offset(elapsed));
         }
         return true;
     }

@@ -103,8 +103,8 @@ public:
         return sample(crop.data(),w,h,width,lines,chinese);
     }
 };
-inline Columns encodeAlpha(std::wstring_view text,unsigned lines) {
-    if (text.empty()) return {};
+inline Columns encodeAlpha(std::wstring_view text,unsigned lines,bool vertical=false) {
+    if (text.empty() || !lines || lines>32) return {};
     winrt::com_ptr<AlphaRaster> raster;
     raster.attach(new AlphaRaster);
     std::unordered_map<uint32_t,Columns> glyphs;
@@ -116,8 +116,7 @@ inline Columns encodeAlpha(std::wstring_view text,unsigned lines) {
             c=0x10000+((c-0xd800)<<10)+(text[i++]-0xdc00);
         auto [it,added]=glyphs.try_emplace(c);
         if (added) it->second=raster->glyph(text.substr(start,i-start),lines,han(c));
-        if (!result.empty()) result.push_back(0);
-        result.insert(result.end(),it->second.begin(),it->second.end());
+        append(result,it->second,lines,vertical);
     }
     if (!result.empty()) result.push_back(0);
     return result;

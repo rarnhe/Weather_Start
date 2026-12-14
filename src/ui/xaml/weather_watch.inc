@@ -162,7 +162,7 @@ private:
         try {
             sensor.observe(parts.grid,target,nullptr,parts.panel);
             std::wstring observation=std::wstring(sensor.observationStatus())+
-                (sensor.gapSide()==layout::GapSide::leftOfWeather?L" side=leftOfWeather":L" side=rightOfWeather")+L" gap="+
+                sensor.sideLabel()+L" gap="+
                 std::to_wstring(std::round(sensor.measuredGap()*2)/2)+L" proposedPanelWidth="+
                 std::to_wstring(std::round(sensor.requestedWidth()*2)/2);
             if (auto edge=sensor.edgeElement()) observation+=L" edgeClass="+std::wstring(winrt::get_class_name(edge).c_str())+
@@ -211,7 +211,7 @@ private:
             if (region) {
                 shown=screen.draw(*region,parts.grid,value,dt);
                 detail=std::wstring(region->sharedOverlay?L" mount=sharedGrid":L" mount=weatherPanel")+
-                    (sensor.gapSide()==layout::GapSide::leftOfWeather?L" side=leftOfWeather":L" side=rightOfWeather")+
+                    sensor.sideLabel()+
                     L" x="+std::to_wstring(region->area.x)+L" width="+std::to_wstring(region->area.width)+L" height="+
                     std::to_wstring(region->area.height)+L" scale="+std::to_wstring(region->scale);
             } else screen.hide();

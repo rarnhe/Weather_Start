@@ -20,7 +20,7 @@ class Row {
     TextBlock first, second;
     motion::Strip strip;
     double width=0,height=0;
-    bool configured=false,empty=true;
+    bool configured=false,empty=true,vertical=false;
 public:
     void attach(native_peer::PeerSet& peers) {
         first.TextWrapping(TextWrapping::NoWrap);
@@ -29,10 +29,20 @@ public:
     }
     void hide() { strip.hide(); }
     bool animated() const { return strip.animated(); }
-    void configure(std::wstring_view value,TextBlock const& sample,bool title,bool light) {
+    void configure(std::wstring_view value,TextBlock const& sample,bool title,bool light,bool up) {
+        std::wstring stacked;
+        if (up) {
+            for (auto c:value) {
+                if (!stacked.empty() && !(c>=0xdc00 && c<=0xdfff)) stacked+=L'\n';
+                stacked+=c;
+            }
+            value=stacked;
+        }
         const auto measured=value.empty()?std::wstring_view(L" "):value;
-        bool changed=!configured || empty!=value.empty();
+        bool changed=!configured || empty!=value.empty() || up!=vertical;
+        vertical=up;
         for (auto const& t:{first,second}) {
+            if (changed) t.TextAlignment(up?TextAlignment::Center:TextAlignment::Left);
             if (std::wstring_view(t.Text())!=measured) { t.Text(winrt::hstring(measured)); changed=true; }
             if (sample) {
                 if (t.FontFamily()!=sample.FontFamily()) { t.FontFamily(sample.FontFamily()); changed=true; }
@@ -66,11 +76,12 @@ public:
         strip.hide(); configured=true;
     }
     // Empty rows consume no vertical space; the remaining row keeps its own style.
-    double lineHeight() const { return empty?0:height; }
+    double lineHeight() const { return empty?0:(vertical?width:height); }
     bool draw(watcher::Region const& region,double y,double dt) {
         if (empty) { hide(); return true; }
         if (!layout::validSize(width,height)) return false;
-        return strip.draw(region,y,region.area.width,height,width,motion::Loop::text(width),dt);
+        const double length=vertical?height:width;
+        return strip.draw(region,y,layout::flow(region.area,vertical).width,lineHeight(),length,motion::Loop::text(length),dt);
     }
 };
 class Renderer {
@@ -79,7 +90,7 @@ public:
     explicit Renderer(native_peer::PeerSet& peers) { title.attach(peers); message.attach(peers); }
     void hide() { title.hide(); message.hide(); }
     bool animated() const { return title.animated() || message.animated(); }
-    void configure(Grid const& weather,std::wstring_view t,std::wstring_view m) {
+    void configure(Grid const& weather,std::wstring_view t,std::wstring_view m,bool up) {
         std::vector<Sample> samples;
         unsigned budget=256;
         collect(weather,weather,samples,budget);
@@ -90,12 +101,13 @@ public:
             for (auto const& s:samples) if (s.y>samples.front().y+2) { b=s.text; break; }
         }
         const bool light=weather.ActualTheme()==ElementTheme::Light;
-        title.configure(t,a,true,light); message.configure(m,b,false,light);
+        title.configure(t,a,true,light,up); message.configure(m,b,false,light,up);
     }
     bool draw(watcher::Region const& region,double dt) {
         const double total=title.lineHeight()+message.lineHeight();
-        if (total>region.area.height || total<=0 || region.area.width<=0) return false;
-        const double y=region.area.y+(region.area.height-total)/2;
+        const auto band=layout::flow(region.area,region.vertical);
+        if (total>band.height || total<=0 || band.width<=0) return false;
+        const double y=band.y+(band.height-total)/2;
         const bool a=title.draw(region,y,dt);
         const bool b=message.draw(region,y+title.lineHeight(),dt);
         return a && b;

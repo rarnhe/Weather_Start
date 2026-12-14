@@ -7,16 +7,16 @@ namespace mosaic {
 using namespace winrt::Windows::UI::Xaml;
 using namespace winrt::Windows::UI::Xaml::Controls;
 
-inline Media::GeometryGroup geometry(Columns const& data,unsigned lines,double height,double scale) {
+inline Media::GeometryGroup geometry(Columns const& data,unsigned lines,double scale,bool vertical) {
     Media::GeometryGroup group;
     const auto children=group.Children();
-    const double pitch=height/lines;
-    const float size=static_cast<float>(0.85*(std::min)(dot/scale,pitch));
+    const float size=static_cast<float>(dot/scale);
     for (size_t x=0;x<data.size();++x) {
         for (unsigned y=0;y<lines;++y) {
             if (!(data[x]&(Column{1}<<y))) continue;
             Media::RectangleGeometry rect;
-            rect.Rect({static_cast<float>(x*dot/scale),static_cast<float>(y*(height-size)/(lines-1)),size,size});
+            const float along=static_cast<float>(x*pitch/scale),across=static_cast<float>(y*pitch/scale);
+            rect.Rect({vertical?across:along,vertical?along:across,size,size});
             children.Append(rect);
         }
     }
@@ -29,7 +29,8 @@ class Renderer {
     Columns data;
     double cachedScale=0;
     std::wstring value;
-    double cachedHeight=0;
+    unsigned cachedRows=0;
+    bool cachedVertical=false;
 public:
     explicit Renderer(native_peer::PeerSet& peers) {
         strip.attach(peers,first,second);
@@ -47,43 +48,40 @@ public:
         cachedScale=0;
     }
     bool draw(watcher::Region const& region,double dt) {
+        const bool up=region.vertical;
+        const double scale=region.scale;
         auto band=region;
+        auto box=layout::flow(region.area,up);
         if (region.sharedOverlay) {
-            // Use the taskbar canvas, not the weather button's inner height.
-            auto box=region.area;
             box.y=0;
-            box.height=region.host.ActualHeight();
-            if (box.height<=0) return false;
-            auto clipped=watcher::finishRegion(region.host,box);
+            box.height=up?region.host.ActualWidth():region.host.ActualHeight();
+            auto clipped=watcher::finishRegion(region.host,layout::flow(box,up));
             if (!clipped) return false;
-            // Apply the DIP margin after physical pixel snapping (e.g. 125%).
-            box.y=inset;
-            box.height-=2*inset;
-            auto inner=layout::intersect(box,clipped->area);
-            if (!inner) return false;
-            band.area=*inner;
-        } else {
-            band.area.y+=inset;
-            band.area.height-=2*inset;
+            band.area=clipped->area;
+            box=layout::flow(band.area,up);
         }
-        const double scale=region.scale,h=band.area.height;
-        if (h*scale<20 || band.area.width*scale<dot) return false;
-        const unsigned lines=gridRows(h,scale);
-        const double w=std::floor(band.area.width*scale/dot)*dot/scale;
-        const bool rebuild=cachedHeight!=h || cachedScale!=scale;
-        if (rebuild) data=encodeAlpha(value,lines);
+        const auto pixels=std::floor(box.height*scale+1e-6);
+        const unsigned lines=gridRows(pixels);
+        if (!lines || box.width*scale<dot) return false;
+        const double thickness=extent(lines)/scale;
+        const double cross=box.y+std::floor((pixels-extent(lines))/2)/scale;
+        const bool rebuild=cachedRows!=lines || cachedScale!=scale || cachedVertical!=up;
+        if (rebuild) data=encodeAlpha(value,lines,up);
         if (data.empty()) return false;
-        const double period=data.size()*dot/scale;
+        const double period=data.size()*pitch/scale;
         if (rebuild) {
             for (auto const& path:{first,second}) {
-                path.Width(period);
-                path.Height(h);
-                path.Data(geometry(data,lines,h,scale));
+                path.Width(up?thickness:period);
+                path.Height(up?period:thickness);
+                path.Data(geometry(data,lines,scale,up));
             }
-            cachedHeight=h;
+            cachedRows=lines;
             cachedScale=scale;
+            cachedVertical=up;
         }
-        return strip.draw(band,band.area.y,w,h,period,
+        // Exclude the trailing blank column when deciding whether the text fits.
+        const double visibleLength=extent(static_cast<unsigned>(data.size()-1))/scale;
+        return strip.draw(band,cross,box.width,thickness,visibleLength,
                           motion::Loop::dots(period,static_cast<int32_t>(data.size())),dt);
     }
 };
