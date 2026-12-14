@@ -26,8 +26,16 @@ class Screen {
     }
 public:
     const wchar_t* status() const { return reason; }
-    void hide() { peers.hideAll(); }
+    bool animated() const {
+        return (normalView && normalView->animated()) || (mosaicView && mosaicView->animated());
+    }
+    void hide() {
+        if (normalView) normalView->hide();
+        if (mosaicView) mosaicView->hide();
+        peers.hideAll();
+    }
     void remove() {
+        hide();
         peers.remove();
         normalView.reset(); mosaicView.reset(); content.reset(); mode.reset(); styleAt={};
     }

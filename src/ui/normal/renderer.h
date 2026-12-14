@@ -1,6 +1,5 @@
 #pragma once
-#include "marquee.h"
-#include "../shared/peer_set.h"
+#include "../shared/strip.h"
 #include <winrt/Windows.UI.Xaml.Media.h>
 #include <limits>
 #include <vector>
@@ -19,16 +18,17 @@ inline void collect(DependencyObject const& n,Grid const& weather,std::vector<Sa
 }
 class Row {
     TextBlock first, second;
-    Marquee scroll;
+    motion::Strip strip;
     double width=0,height=0;
     bool configured=false,empty=true;
 public:
     void attach(native_peer::PeerSet& peers) {
-        for (auto const& t:{first,second}) {
-            t.TextWrapping(TextWrapping::NoWrap);
-            peers.append(t);
-        }
+        first.TextWrapping(TextWrapping::NoWrap);
+        second.TextWrapping(TextWrapping::NoWrap);
+        strip.attach(peers,first,second);
     }
+    void hide() { strip.hide(); }
+    bool animated() const { return strip.animated(); }
     void configure(std::wstring_view value,TextBlock const& sample,bool title,bool light) {
         const auto measured=value.empty()?std::wstring_view(L" "):value;
         bool changed=!configured || empty!=value.empty();
@@ -61,41 +61,24 @@ public:
         const auto size=first.DesiredSize();
         width=std::ceil(size.Width); height=std::ceil(size.Height);
         for (auto const& t:{first,second}) {
-            native_peer::hide(t);
             if (layout::validSize(width,height)) { t.Width(width); t.Height(height); }
         }
-        scroll.reset(); configured=true;
+        strip.hide(); configured=true;
     }
     // Empty rows consume no vertical space; the remaining row keeps its own style.
     double lineHeight() const { return empty?0:height; }
     bool draw(watcher::Region const& region,double y,double dt) {
-        if (empty) { native_peer::hide(first); native_peer::hide(second); return true; }
+        if (empty) { hide(); return true; }
         if (!layout::validSize(width,height)) return false;
-        auto row=region;
-        row.area.y=y; row.area.height=height;
-        // Do not advance until both native copies have received their new layout.
-        // TextBlock ActualWidth/Height report fractional glyph metrics even
-        // when Width/Height are integral. Allow the natural sub-DIP rounding,
-        // but do not accept an old or substantially constrained arrangement.
-        for (auto const& t:{first,second}) {
-            if (!layout::validSize(t.ActualWidth(),t.ActualHeight()) ||
-                std::abs(t.ActualWidth()-width)>1.0 || std::abs(t.ActualHeight()-height)>1.0) return false;
-        }
-        const double actualWidth=first.ActualWidth();
-        const bool moving=scroll.advance(actualWidth,row.area.width,dt);
-        const bool a=native_peer::placeClipped(first,row,row.area.x-scroll.offset,
-            y+(height-first.ActualHeight())/2,actualWidth,first.ActualHeight());
-        bool b=true;
-        if (moving) b=native_peer::placeClipped(second,row,row.area.x+actualWidth+Marquee::gap-scroll.offset,
-            y+(height-second.ActualHeight())/2,second.ActualWidth(),second.ActualHeight());
-        else native_peer::hide(second);
-        return a && b;
+        return strip.draw(region,y,region.area.width,height,width,motion::Loop::text(width),dt);
     }
 };
 class Renderer {
     Row title,message;
 public:
     explicit Renderer(native_peer::PeerSet& peers) { title.attach(peers); message.attach(peers); }
+    void hide() { title.hide(); message.hide(); }
+    bool animated() const { return title.animated() || message.animated(); }
     void configure(Grid const& weather,std::wstring_view t,std::wstring_view m) {
         std::vector<Sample> samples;
         unsigned budget=256;

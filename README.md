@@ -73,20 +73,18 @@ GitHub Actions 分别测试 GCC 和 MSVC 的模块化及整合模式；模块化
 
 ## 6. 实时显示区域与两种模式
 
-P0：恢复 main 的原生 TextBlock 创建、自然测量及 TranslateTransform 定位。非空 WST1 单行消息使用 native_peer.h，直接作为 ContentGrid 同级控件；不依赖 Canvas、StartButton 或 RootPanel.Width。watcher 的 GapSensor 只读测量 StartButton 间距及建议宽度（日志 Weather watcher）；独立 P2 GapOverlay 管理共同上层 Grid 中的自有显示层，不修改 RootPanel.Width。P1：双行模式的 TextBlock（每行两份用于循环滚动）和点阵 Path 均直接挂载为 ContentGrid 同级原生控件，不再使用 Canvas。复用 P0 的自然测量和 TranslateTransform 定位，只裁剪自身控件，不修改原生父容器；以外层 Button 的实际剩余空间为边界。模式切换、模板重建及卸载只移除自身控件。P2 在稳定测量后将富文本/点阵挂载到共同上层 Grid，无法使用时回退 P1.1。真实 Explorer 的 P1 视觉效果仍需本地验证。
+非空 WST1 单行消息沿用原生 TextBlock。Normal 与 Mosaic 共用 src/ui/shared/strip.h。每行使用一个固定裁剪的 Canvas，内部轨道放置首尾两份内容。超宽时由 Windows.UI.Composition 驱动 Translation，普通文字线性移动，点阵按列步进。若合成动画启动失败，使用现有 UI 定时器按同一周期移动轨道。隐藏或卸载时停止，恢复时从头开始。布局观察仍由原定时器负责。
 
     Weather_Start.exe "Title" "Message"
     Weather_Start.exe "你好 Windows"
 
-P1.1：Normal、Mosaic 从 ContentGrid 右边缘再留 6 DIP，显示宽度同步扣除该间距；P0 保持原 2～6 DIP 自适应间距。Watcher 原始 StartButton 测量值不变。
+非空 Normal/Mosaic 才启用共享 Grid 显示层。以同一 XAML 根坐标记录天气、StartButton 与 panel 原点，每帧检查变化，250ms 计一次样本，连续 4 次在 0.5 DIP 内才启用。原生 RootPanel.Width 扩展方案在真实 Explorer 中未产生预期效果，现已删除。寻找同时包含天气 Button 与 StartButton 的最近上层 Grid（例如 RootGrid），在其中挂载不参与子控件尺寸测量、不可命中测试的自有 Canvas，跨越已有 Grid 行列；不修改任何系统控件宽度、裁剪、行列定义或输入行为。以 Canvas 实际坐标实时计算天气外层 Button 右边缘（0 DIP）至 StartButton 左边缘（0 DIP） 的区域，限制于 Canvas 实际边界及其祖先裁剪；复用原有 TextBlock/Path 渲染器。间距变化或目标消失立即移除扩展层，稳定后重建；无法获得有效外部区域时隐藏 Normal/Mosaic，不回退到 Button 内部；WST1 原生路径不变。清空、WST1、模板重建、卸载移除自有控件。日志 Weather gap overlay 记录稳定样本、原 panel 实际宽度、挂载 Grid 及 Canvas 宽度；Weather display 记录 mount=sharedGrid 或 weatherPanel 及实际显示区域。真实 Explorer 视觉效果仍需验证。
 
-P2：非空 Normal/Mosaic 才启用共享 Grid 显示层。以同一 XAML 根坐标记录天气、StartButton 与 panel 原点，每帧检查变化，250ms 计一次样本，连续 4 次在 0.5 DIP 内才启用。原生 RootPanel.Width 扩展方案在真实 Explorer 中未产生预期效果，现已删除。寻找同时包含天气 Button 与 StartButton 的最近上层 Grid（例如 RootGrid），在其中挂载不参与子控件尺寸测量、不可命中测试的自有 Canvas，跨越已有 Grid 行列；不修改任何系统控件宽度、裁剪、行列定义或输入行为。以 Canvas 实际坐标实时计算天气外层 Button 右边缘（0 DIP）至 StartButton 左侧 2 DIP 的区域，限制于 Canvas 实际边界及其祖先裁剪；复用原有 TextBlock/Path 渲染器。间距变化或目标消失立即移除扩展层，稳定后重建；无法获得有效外部区域时隐藏 Normal/Mosaic，不回退到 Button 内部；WST1 原生路径不变。清空、WST1、模板重建、卸载移除自有控件。日志 Weather gap overlay 记录稳定样本、原 panel 实际宽度、挂载 Grid 及 Canvas 宽度；Weather display 记录 mount=sharedGrid 或 weatherPanel 及实际显示区域。真实 Explorer 视觉效果仍需验证。
-
-任务栏对齐自适应：StartButton 位于天气右侧时以外层 Button 右边缘为显示起点；位于天气左侧时，递归扫描同一 XAML 根中的已知任务栏按钮类名、名称或 AutomationId，不把普通布局容器当作图标，排除天气及系统托盘整个子树。未识别到有效任务按钮时不猜测间距。左侧使用实际天气背景（包围内容时）或 RootPanel 的左边缘，保留最后图标右侧 2 DIP，天气左侧不留额外间隙（0 DIP）；外层 Button 的透明布局留白不再当作天气内容。Canvas 不参与命中测试，不改变原生点击行为。选择实际可用间距最宽的共同 Grid，包含父链不完整时的有界根扫描；居中仍选择最近共同 Grid。新增、删除、移动及对齐切换重新稳定采样，左侧失败不回退至托盘侧。Weather left geometry 输出候选、排除原因、天气各层坐标和选中边界；Weather left host 输出候选 Grid 实际可用宽度；诊断最多每两秒采集且仅变化时输出。Normal/Mosaic 渲染及滚动算法不变，WST1 保持 P0 兼容路径。
+任务栏对齐自适应：StartButton 位于天气右侧时以外层 Button 右边缘为显示起点；位于天气左侧时，递归扫描同一 XAML 根中的已知任务栏按钮类名、名称或 AutomationId，不把普通布局容器当作图标，排除天气及系统托盘整个子树。未识别到有效任务按钮时不猜测间距。左侧使用实际天气背景（包围内容时）或 RootPanel 的左边缘，最后图标右侧不留间隙（0 DIP），天气左侧不留额外间隙（0 DIP）；外层 Button 的透明布局留白不再当作天气内容。Canvas 不参与命中测试，不改变原生点击行为。选择实际可用间距最宽的共同 Grid，包含父链不完整时的有界根扫描；居中仍选择最近共同 Grid。新增、删除、移动及对齐切换重新稳定采样，左侧失败不回退至托盘侧。Weather left geometry 输出候选、排除原因、天气各层坐标和选中边界；Weather left host 输出候选 Grid 实际可用宽度；诊断最多每两秒采集且仅变化时输出。WST1 保持 P0 兼容路径。
 
 普通模式从天气卡片可见 TextBlock 分别采样上、下行的字体、字号、字重、颜色，缺失时按主题使用主/次文字回退。每行独立测量，超宽才以 24 DIP/s 循环滚动，短文字静止。WST2 Normal 仅一个非空字段时，空行不占高度，非空行垂直居中并沿用对应主/副标题字体和颜色；两个非空字段保持双行。所有空白状态移除自己的显示控件，不影响接收端或 Watcher。非空 WST1 单行仍使用 P0 原生 TextBlock，不启用跑马灯。
 
-点阵模式使用 GDI 一次性栅格化每个 Unicode 字符，列优先 uint16_t 的低 10 位表示 10 行。2×2 物理像素白点，行距 2px（40px 点阵区域，48px 时上下各 4px）；横向 2px 空列形成点间距，字符间额外增加一列（2px）。每 100ms 前进一列，循环索引而非移动数组，能完整容纳则不滚动。两份 XAML Path 各自缓存 GeometryGroup，在固定 Canvas 内裁剪。仅文字、点距或 DPI 改变时重建轮廓。高 DPI 下按 RasterizationScale 换算，固定物理像素尺寸。低于 48 物理像素时压缩行距至 1px 或 0px，保留 2×2 白点和 10 行；不足 20px 隐藏。GDI 字体链接支持常见中英文，复杂文字塑形、彩色 emoji 不保证。
+点阵模式使用 GDI 一次性栅格化每个 Unicode 字符，列优先 uint16_t 的低 10 位表示 10 行。2×2 物理像素白点，行距 2px（40px 点阵区域，48px 时上下各 4px）；横向 2px 空列形成点间距，字符间额外增加一列（2px）。每 100ms 前进一列，能完整容纳则不滚动。两份 XAML Path 各自缓存 GeometryGroup，在固定 Canvas 内裁剪。仅文字、点距或 DPI 改变时重建轮廓。高 DPI 下按 RasterizationScale 换算，固定物理像素尺寸。低于 48 物理像素时压缩行距至 1px 或 0px，保留 2×2 白点和 10 行；不足 20px 隐藏。GDI 字体链接支持常见中英文，复杂文字塑形、彩色 emoji 不保证。
 
 新协议 WST2（dwData=0x57535432）：UTF-16 模式码 1=normal、2=mosaic，随后 Title、NUL、Message、NUL；每字段最多 512 UTF-16 单元，mosaic 的 Message 必须为空。C++ 调用 weather_ipc::sendDisplay({weather_ipc::Mode::normal,L"Title",L"Message"})。WST1/WST2 线协议不变，空内容清空显示（不再恢复问候语）。接收成功不等于视觉显示成功。
 

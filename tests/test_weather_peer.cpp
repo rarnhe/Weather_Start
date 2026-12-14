@@ -9,6 +9,12 @@
 
 using namespace winrt::Windows::UI::Xaml;
 using namespace winrt::Windows::UI::Xaml::Controls;
+Canvas trackOf(FrameworkElement const& viewport) {
+    return viewport.as<Canvas>().Children().GetAt(0).as<Canvas>();
+}
+TextBlock rowText(display::Screen const& screen,size_t index,uint32_t copy=0) {
+    return trackOf(screen.elements().at(index)).Children().GetAt(copy).as<TextBlock>();
+}
 struct Fixture {
     HWND window{};
     Hosting::DesktopWindowXamlSource island;
@@ -158,10 +164,10 @@ int testNativeRich() {
     if (!region || std::abs(region->area.width-64)>1 || std::abs(region->area.x-baselineX)>0.5) return 92;
     weather_ipc::Display value{weather_ipc::Mode::normal,L"CPU",L"25%"};
     screen.draw(*region,f.weather,value,0); f.layoutAt(320);
-    if (!screen.draw(*region,f.weather,value,0) || f.panel.Children().Size()!=5) { dumpScreen(screen,*region); return 93; }
-    auto title=screen.elements()[0].as<TextBlock>(),message=screen.elements()[2].as<TextBlock>();
+    if (!screen.draw(*region,f.weather,value,0) || f.panel.Children().Size()!=3) { dumpScreen(screen,*region); return 93; }
+    auto title=rowText(screen,0),message=rowText(screen,1);
     auto a=watcher::bounds(title,f.panel),b=watcher::bounds(message,f.panel);
-    if (title.Opacity()!=1 || message.Opacity()!=1 || !layout::fits(a,region->area) ||
+    if (screen.elements()[0].Opacity()!=1 || screen.elements()[1].Opacity()!=1 || !layout::fits(a,region->area) ||
         !layout::fits(b,region->area) || a.y+a.height>b.y+0.5 ||
         title.FontSize()!=f.title.FontSize() || message.FontSize()!=f.message.FontSize()) return 94;
     // Each single line centers vertically while retaining its own sampled style.
@@ -172,30 +178,30 @@ int testNativeRich() {
     };
     value.message=L"";
     screen.draw(*region,f.weather,value,0); f.layoutAt(320);
-    if (!screen.draw(*region,f.weather,value,0) || screen.elements().size()!=4 ||
-        title.Opacity()!=1 || message.Opacity()!=0 ||
+    if (!screen.draw(*region,f.weather,value,0) || screen.elements().size()!=2 ||
+        screen.elements()[0].Opacity()!=1 || screen.elements()[1].Opacity()!=0 ||
         !centered(title) || title.Foreground()!=f.title.Foreground() ||
-        title.FontSize()!=f.title.FontSize() || screen.elements()[1].Opacity()!=0 ||
-        screen.elements()[3].Opacity()!=0) return 102;
+        title.FontSize()!=f.title.FontSize() || rowText(screen,0,1).Opacity()!=0 ||
+        rowText(screen,1,1).Opacity()!=0) return 102;
     value.title=L""; value.message=L"25%";
     screen.draw(*region,f.weather,value,0); f.layoutAt(320);
-    if (!screen.draw(*region,f.weather,value,0) || title.Opacity()!=0 || message.Opacity()!=1 ||
+    if (!screen.draw(*region,f.weather,value,0) || screen.elements()[0].Opacity()!=0 || screen.elements()[1].Opacity()!=1 ||
         !centered(message) || message.Foreground()!=f.message.Foreground() ||
-        message.FontSize()!=f.message.FontSize() || screen.elements()[1].Opacity()!=0 ||
-        screen.elements()[3].Opacity()!=0) return 103;
+        message.FontSize()!=f.message.FontSize() || rowText(screen,0,1).Opacity()!=0 ||
+        rowText(screen,1,1).Opacity()!=0) return 103;
     // Single-line marquee uses the same centered vertical band.
     value.message=std::wstring(80,L'W');
     screen.draw(*region,f.weather,value,0); f.layoutAt(320);
-    if (!screen.draw(*region,f.weather,value,0.1) || title.Opacity()!=0 || message.Opacity()!=1) return 104;
+    if (!screen.draw(*region,f.weather,value,0.1) || screen.elements()[0].Opacity()!=0 || screen.elements()[1].Opacity()!=1) return 104;
     auto moving=watcher::bounds(message,f.panel);
     if (std::abs(moving.y+moving.height/2-(region->area.y+region->area.height/2))>0.5 ||
-        message.Clip().as<Media::RectangleGeometry>().Rect().X<=0) return 105;
+        !screen.animated() || rowText(screen,1,1).Opacity()!=1) return 105;
     value.message=L"25%";
     value.title=std::wstring(80,L'W');
     screen.draw(*region,f.weather,value,0); f.layoutAt(320);
     if (!screen.draw(*region,f.weather,value,0.1)) { dumpScreen(screen,*region); return 95; }
-    auto clip=title.Clip().as<Media::RectangleGeometry>().Rect();
-    if (clip.X<=0 || clip.Width>region->area.width+0.5 || message.Opacity()!=1) return 96;
+    auto clip=screen.element().Clip().as<Media::RectangleGeometry>().Rect();
+    if (!screen.animated() || clip.Width<=0 || clip.Width>region->area.width+0.5 || screen.elements()[1].Opacity()!=1) return 96;
     value={weather_ipc::Mode::mosaic,L"你好 Windows",L""};
     screen.draw(*region,f.weather,value,0); f.layoutAt(320);
     if (!screen.draw(*region,f.weather,value,0) || f.panel.Children().Size()!=2) return 97;
@@ -253,7 +259,7 @@ int testGapOverlay() {
     weather_ipc::Display value{weather_ipc::Mode::normal,L"CPU 25% Memory 8.2GB",L"正常"};
     screen.draw(*region,f.weather,value,0);f.layoutAt(320);
     if (!screen.draw(*region,f.weather,value,0)) {dumpScreen(screen,*region);return 113;}
-    auto title=screen.element().as<TextBlock>();
+    auto title=rowText(screen,0);
     auto t=watcher::bounds(title,region->host);
     auto visible=layout::intersect(t,region->area);
     if (!visible || std::abs(visible->x-216)>0.5 || visible->x+visible->width>272.5 || title.IsHitTestVisible()) return 114;
@@ -269,7 +275,7 @@ int testGapOverlay() {
     // No rich peer may fall back inside the weather button while unstable.
     if (overlay.element()) return 118;
     screen.hide();
-    if (image.Opacity()!=0) return 119;
+    if (screen.animated() || image.Opacity()!=0) return 119;
     for (int i=0;i<3;++i) step();
     f.layoutAt(320);region=step();
     if (!region || std::abs(region->area.x-216)>0.5 || std::abs(region->area.width-24)>0.5) return 120;
@@ -476,60 +482,59 @@ int exercise(std::string_view scenario) {
     screen.draw(*region,f.weather,value,0);
     f.layoutAt(320);
     if (!screen.draw(*region,f.weather,value,0) || !screen.element() ||
-        screen.element().IsHitTestVisible() || f.panel.Children().Size()!=5) { dumpScreen(screen,*region); return 11; }
+        screen.element().IsHitTestVisible() || f.panel.Children().Size()!=3) { dumpScreen(screen,*region); return 11; }
     auto overlay=screen.element();
-    if (screen.elements().size()!=4) return 12;
+    if (screen.elements().size()!=2) return 12;
     for (auto const& e:screen.elements()) {
         uint32_t index{};
-        if (!e.try_as<TextBlock>() || !f.panel.Children().IndexOf(e,index) || !e.Clip() || e.IsHitTestVisible()) return 12;
+        if (!e.try_as<Canvas>() || trackOf(e).Children().Size()!=2 || !f.panel.Children().IndexOf(e,index) || !e.Clip() || e.IsHitTestVisible()) return 12;
     }
-    auto title=screen.elements()[0].as<TextBlock>();
-    auto message=screen.elements()[2].as<TextBlock>();
-    if (title.Text()!=L"Title" || message.Text()!=L"Message" ||
+    auto title=rowText(screen,0);
+    auto message=rowText(screen,1);
+    if (screen.animated() || title.Text()!=L"Title" || message.Text()!=L"Message" ||
         title.FontSize()!=f.title.FontSize() || message.FontSize()!=f.message.FontSize() ||
         title.Foreground()!=f.title.Foreground() || message.Foreground()!=f.message.Foreground()) return 13;
     if (scenario=="rebuild") {
         f.panel.Children().RemoveAt(1);
         screen.draw(*region,f.weather,value,0);
         f.layoutAt(320);
-        if (!screen.draw(*region,f.weather,value,0) || screen.element()==overlay || f.panel.Children().Size()!=5) return 14;
+        if (!screen.draw(*region,f.weather,value,0) || screen.element()==overlay || f.panel.Children().Size()!=3) return 14;
         overlay=screen.element();
         for (int i=0;i<20;++i) if (!screen.draw(*region,f.weather,value,0.05) ||
-            screen.element()!=overlay || f.panel.Children().Size()!=5) return 15;
+            screen.element()!=overlay || f.panel.Children().Size()!=3) return 15;
     } else if (scenario=="window") {
         value.title=std::wstring(100,L'W');
         screen.draw(*region,f.weather,value,0); f.layoutAt(320);
         if (!screen.draw(*region,f.weather,value,0.1)) { dumpScreen(screen,*region); return 16; }
-        auto moved=watcher::bounds(title,f.panel);
-        auto clipped=title.Clip().as<Media::RectangleGeometry>().Rect();
-        if (moved.x>=region->area.x || clipped.X<=0 || clipped.Width>region->area.width+0.5 ||
-            message.Opacity()!=1 || std::abs(watcher::bounds(message,f.panel).x-region->area.x)>0.5) return 16;
+        auto moved=watcher::bounds(screen.element(),f.panel);
+        auto clipped=screen.element().Clip().as<Media::RectangleGeometry>().Rect();
+        if (std::abs(moved.x-region->area.x)>0.5 || !screen.animated() || clipped.Width<=0 || clipped.Width>region->area.width+0.5 ||
+            screen.elements()[1].Opacity()!=1 || std::abs(watcher::bounds(message,f.panel).x-region->area.x)>0.5) return 16;
         value={weather_ipc::Mode::mosaic,L"HELLO WORLD 123456789",L""};
         screen.draw(*region,f.weather,value,0); f.layoutAt(320);
         if (!screen.draw(*region,f.weather,value,0)) return 17;
         if (screen.elements().size()!=1 || f.panel.Children().Size()!=2) return 18;
         auto image=screen.element().as<Canvas>();
-        if (image.Height()!=40 || image.Width()<=0 || image.Children().Size()!=2) return 19;
-        auto front=image.Children().GetAt(0).as<Shapes::Path>();
-        auto copy=image.Children().GetAt(1).as<Shapes::Path>();
+        if (image.Height()!=40 || image.Width()<=0 || trackOf(image).Children().Size()!=2) return 19;
+        auto front=trackOf(image).Children().GetAt(0).as<Shapes::Path>();
+        auto copy=trackOf(image).Children().GetAt(1).as<Shapes::Path>();
         auto dots=front.Data().as<Media::GeometryGroup>();
         if (!dots.Children().Size() || copy.Data()==front.Data() || copy.Data().as<Media::GeometryGroup>().Children().Size()!=dots.Children().Size() || !front.Fill() ||
             front.IsHitTestVisible() || copy.IsHitTestVisible()) return 20;
         auto rect=dots.Children().GetAt(0).as<Media::RectangleGeometry>().Rect();
         if (rect.Width!=2 || rect.Height!=2) return 145;
         if (!screen.draw(*region,f.weather,value,0.1) || front.Data()!=dots ||
-            std::abs(front.RenderTransform().as<Media::TranslateTransform>().X()+2)>0.01 ||
-            std::abs(copy.RenderTransform().as<Media::TranslateTransform>().X()-front.Width()+2)>0.01) return 21;
+            !screen.animated() || std::abs(Canvas::GetLeft(copy)-front.Width())>0.01) return 21;
         f.button.Width(136); f.layoutAt(184);
         if (sensor.sample(f.weather,f.button,f.root,f.panel)) return 22;
         if (f.panel.Width()!=136) return 61;
         screen.hide();
-        if (image.Opacity()!=0) return 23;
+        if (screen.animated() || image.Opacity()!=0) return 23;
         f.button.Width(272); f.layoutAt(320);
         sensor.sample(f.weather,f.button,f.root,f.panel);
         f.layoutAt(320);
         region=sensor.sample(f.weather,f.button,f.root,f.panel);
-        if (!region || !screen.draw(*region,f.weather,value,0)) return 24;
+        if (!region || !screen.draw(*region,f.weather,value,0) || !screen.animated()) return 24;
         uint32_t index{};
         if (!f.root.Children().IndexOf(f.start,index)) return 28;
         f.root.Children().RemoveAt(index);
