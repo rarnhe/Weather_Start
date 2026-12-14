@@ -84,7 +84,9 @@ GitHub Actions 分别测试 GCC 和 MSVC 的模块化及整合模式；模块化
 
 普通模式从天气卡片可见 TextBlock 分别采样上、下行的字体、字号、字重、颜色，缺失时按主题使用主/次文字回退。每行独立测量，超宽才以 24 DIP/s 循环滚动，短文字静止。WST2 Normal 仅一个非空字段时，空行不占高度，非空行垂直居中并沿用对应主/副标题字体和颜色；两个非空字段保持双行。所有空白状态移除自己的显示控件，不影响接收端或 Watcher。非空 WST1 单行仍使用 P0 原生 TextBlock，不启用跑马灯。
 
-点阵模式使用 GDI 一次性栅格化每个 Unicode 字符，列优先 uint16_t 的低 10 位表示 10 行。2×2 物理像素白点，行距 2px（40px 点阵区域，48px 时上下各 4px）；横向 2px 空列形成点间距，字符间额外增加一列（2px）。每 100ms 前进一列，能完整容纳则不滚动。两份 XAML Path 各自缓存 GeometryGroup，在固定 Canvas 内裁剪。仅文字、点距或 DPI 改变时重建轮廓。高 DPI 下按 RasterizationScale 换算，固定物理像素尺寸。低于 48 物理像素时压缩行距至 1px 或 0px，保留 2×2 白点和 10 行；不足 20px 隐藏。GDI 字体链接支持常见中英文，复杂文字塑形、彩色 emoji 不保证。
+Mosaic 使用 DirectWrite TextLayout 选择字体，按 Unicode 码点提取字形的 Alpha 覆盖率。三通道取平均，同一条文字内的重复字形只采样一次。普通字形按面积采样，汉字保留方形字面并额外检测横竖细线和相邻笔画间的低覆盖区域。效果依赖系统字体，缺字、复杂连字和彩色 Emoji 不保证正确显示。
+
+点阵以任务栏共享画布为基准，上下各留 2 DIP，并遵守祖先裁剪。48 DIP 任务栏的可用高度为 44 DIP，100% 缩放时使用 22 行。列数据为 uint32_t，按物理高度使用 10 到 32 行，低于 20 物理像素时隐藏。相邻列间距 2 物理像素，每 100 ms 移动一列。两份 Path 分别缓存 GeometryGroup，仅文字、高度或 DPI 改变时重新生成。
 
 新协议 WST2（dwData=0x57535432）：UTF-16 模式码 1=normal、2=mosaic，随后 Title、NUL、Message、NUL；每字段最多 512 UTF-16 单元，mosaic 的 Message 必须为空。C++ 调用 weather_ipc::sendDisplay({weather_ipc::Mode::normal,L"Title",L"Message"})。WST1/WST2 线协议不变，空内容清空显示（不再恢复问候语）。接收成功不等于视觉显示成功。
 

@@ -51,12 +51,17 @@ public:
         if (region.sharedOverlay) {
             // Use the taskbar canvas, not the weather button's inner height.
             auto box=region.area;
-            box.y=inset;
-            box.height=region.host.ActualHeight()-2*inset;
+            box.y=0;
+            box.height=region.host.ActualHeight();
             if (box.height<=0) return false;
             auto clipped=watcher::finishRegion(region.host,box);
             if (!clipped) return false;
-            band.area=clipped->area;
+            // Apply the DIP margin after physical pixel snapping (e.g. 125%).
+            box.y=inset;
+            box.height-=2*inset;
+            auto inner=layout::intersect(box,clipped->area);
+            if (!inner) return false;
+            band.area=*inner;
         } else {
             band.area.y+=inset;
             band.area.height-=2*inset;

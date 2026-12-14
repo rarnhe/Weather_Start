@@ -62,9 +62,8 @@ int main(int argc, char** argv) {
         if (shape!=Columns{2,7,2} || sample(thin,12,12,3,3,false)==shape) return 51;
         uint8_t filled[32]; std::fill_n(filled,32,255);
         if (sample(filled,1,32,1,32,true)!=Columns{0xffffffffu}) return 52;
-        Columns cols;
-        appendGlyph(cols,{1,2}); appendGlyph(cols,{0xffff});
-        if (cols!=Columns{1,0,2,0,0,mask,0}) return 27;
+        uint8_t slots[9]={255,110,255,255,110,255,255,110,255};
+        if (sample(slots,3,3,3,3,true)!=Columns{7,0,7}) return 27;
         auto loop=motion::Loop::dots(14,7);
         if (loop.offset(0.099)!=0 || loop.offset(0.1)!=2 || loop.offset(0.6)!=12 ||
             loop.offset(0.7)!=0 || loop.offset(0.8)!=2) return 28;

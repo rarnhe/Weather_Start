@@ -1,5 +1,4 @@
 #include "../src/ui/shared/display.h"
-#include "../src/ui/mosaic/raster.h"
 #include "../src/ui/shared/native_peer.h"
 #include "../src/ui/watcher/discovery.h"
 #include "../src/ui/watcher/gap_overlay.h"
@@ -108,12 +107,12 @@ int testRaster() {
     if (sample.Children().Size()!=2) return 146;
     auto last=sample.Children().GetAt(1).as<Media::RectangleGeometry>().Rect();
     if (last.X!=2 || std::abs(last.Y+last.Height-20)>0.01 || std::abs(last.Width-0.85)>0.01 || last.Height!=last.Width) return 147;
-    auto a=mosaic::encode(L"A"),b=mosaic::encode(L"你好");
+    auto a=mosaic::encodeAlpha(L"A",22),b=mosaic::encodeAlpha(L"你好",22);
     auto lit=[](auto const& cols){return std::any_of(cols.begin(),cols.end(),[](auto c){return c!=0;});};
-    if (a.empty() || b.empty() || !lit(a) || !lit(b) || !mosaic::encode(L"").empty()) return 40;
-    for (auto c:b) if (c&~mosaic::mask) return 41;
+    if (a.empty() || b.empty() || !lit(a) || !lit(b) || !mosaic::encodeAlpha(L"",22).empty()) return 40;
+    for (auto c:b) if (c>>22) return 41;
     auto complex=mosaic::encodeAlpha(L"繁體鬱龍",22);
-    if (!lit(complex) || complex.size()!=92 || !lit(mosaic::encodeAlpha(L"A",22)) ||
+    if (!lit(complex) || complex.size()!=92 ||
         !mosaic::encodeAlpha(L"",22).empty() || lit(mosaic::encodeAlpha(L" ",22))) return 148;
     for (auto c:complex) if (c>>22) return 149;
     auto repeated=mosaic::encodeAlpha(L"龍龍",22);
@@ -238,6 +237,7 @@ int testGapOverlay() {
     // Reproduce the real constraint: RootPanel and outer Button remain
     // narrow and explicitly clipped. StartButton is much farther right.
     f.root.Name(L"RootGrid");
+    f.button.Height(40); // Mosaic must still use 44 of the 48 taskbar DIPs.
     f.button.Width(216);f.panel.Width(152);f.panel.MaxWidth(152);
     f.weather.Margin({10,0,0,0});
     Media::RectangleGeometry clip;clip.Rect({0,0,216,48});f.button.Clip(clip);
