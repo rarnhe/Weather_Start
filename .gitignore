@@ -5,5 +5,7 @@ build/
 *.pdb
 *.obj
 
-/delivery/*.log
-/delivery/XamlTree.txt
+
+# Optional amalgamation outputs, never tracked.
+/main.cpp
+/main.h

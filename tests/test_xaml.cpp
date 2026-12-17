@@ -1,4 +1,7 @@
-#include "../main.h"
+#include "../src/diagnostics/async_log.h"
+#include "../src/ui/watcher/layout_policy.h"
+#include "../src/ui/shared/identity.h"
+#include "../src/interface/text.h"
 #include <limits>
 #include <fstream>
 #include <iterator>
